@@ -7,6 +7,7 @@ interface D1Statement {
 }
 interface D1Database {
   prepare(query: string): D1Statement;
+  batch<T = Record<string, unknown>>(statements: D1Statement[]): Promise<D1Result<T>[]>;
 }
 export interface AuthEnv {
   DB?: D1Database;
@@ -354,9 +355,20 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     const fixture = await db.prepare("SELECT id FROM manual_football_fixtures WHERE id = ?").bind(fixtureId).first<{ id: string }>();
     if (!fixture) return reply({ error: "fixture_not_found" }, 404, origin);
     const id = crypto.randomUUID();
-    await db.prepare(
-      "INSERT INTO manual_football_fixture_events (id, fixture_id, team_side, event_type, minute, added_time, player_name, related_player_name, detail, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).bind(id, fixtureId, teamSide, eventType, minute, addedTime, playerName, relatedPlayerName || null, detail || null, viewer.id, now).run();
+    const homeScoreDelta = eventType === "own_goal"
+      ? (teamSide === "away" ? 1 : 0)
+      : (teamSide === "home" && ["goal", "penalty_scored"].includes(eventType) ? 1 : 0);
+    const awayScoreDelta = eventType === "own_goal"
+      ? (teamSide === "home" ? 1 : 0)
+      : (teamSide === "away" && ["goal", "penalty_scored"].includes(eventType) ? 1 : 0);
+    await db.batch([
+      db.prepare(
+        "INSERT INTO manual_football_fixture_events (id, fixture_id, team_side, event_type, minute, added_time, player_name, related_player_name, detail, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(id, fixtureId, teamSide, eventType, minute, addedTime, playerName, relatedPlayerName || null, detail || null, viewer.id, now),
+      db.prepare(
+        "UPDATE manual_football_fixtures SET home_score = COALESCE(home_score, 0) + ?, away_score = COALESCE(away_score, 0) + ?, updated_by = ?, updated_at = ? WHERE id = ?"
+      ).bind(homeScoreDelta, awayScoreDelta, viewer.id, now, fixtureId)
+    ]);
     return reply({ status: "event_created", event: { id, fixtureId, teamSide, eventType, minute, addedTime, playerName, relatedPlayerName: relatedPlayerName || null, detail: detail || null, createdAt: now } }, 201, origin);
   }
 
@@ -366,8 +378,23 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     if (!viewer.is_admin) return reply({ error: "admin_required" }, 403, origin);
     const eventId = typeof body.eventId === "string" ? body.eventId : "";
     if (!/^[0-9a-f-]{36}$/i.test(eventId)) return reply({ error: "event_not_found" }, 404, origin);
-    const result = await db.prepare("DELETE FROM manual_football_fixture_events WHERE id = ?").bind(eventId).run();
-    if (!(result.meta?.changes ?? 0)) return reply({ error: "event_not_found" }, 404, origin);
+    const event = await db.prepare(
+      "SELECT id, fixture_id, team_side, event_type FROM manual_football_fixture_events WHERE id = ?"
+    ).bind(eventId).first<{ id: string; fixture_id: string; team_side: "home" | "away"; event_type: string }>();
+    if (!event) return reply({ error: "event_not_found" }, 404, origin);
+    const removesGoal = ["goal", "penalty_scored", "own_goal"].includes(event.event_type);
+    const homeScoreDelta = removesGoal
+      ? (event.event_type === "own_goal" ? (event.team_side === "away" ? 1 : 0) : (event.team_side === "home" ? 1 : 0))
+      : 0;
+    const awayScoreDelta = removesGoal
+      ? (event.event_type === "own_goal" ? (event.team_side === "home" ? 1 : 0) : (event.team_side === "away" ? 1 : 0))
+      : 0;
+    await db.batch([
+      db.prepare(
+        "UPDATE manual_football_fixtures SET home_score = MAX(COALESCE(home_score, 0) - ?, 0), away_score = MAX(COALESCE(away_score, 0) - ?, 0), updated_by = ?, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM manual_football_fixture_events WHERE id = ?)"
+      ).bind(homeScoreDelta, awayScoreDelta, viewer.id, now, event.fixture_id, eventId),
+      db.prepare("DELETE FROM manual_football_fixture_events WHERE id = ?").bind(eventId)
+    ]);
     return reply({ status: "event_deleted" }, 200, origin);
   }
 
