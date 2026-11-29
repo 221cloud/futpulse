@@ -6,7 +6,7 @@ import type { MatchDetailsData } from "./services/footballDetailsApi";
 import type { FootballFixture } from "./types/football";
 import { getNewsArticles } from "./services/newsApi";
 import type { NewsArticle } from "./services/newsApi";
-import { getCurrentUser, loginAccount, logoutAccount, registerAccount, requestPasswordReset, resetAccountPassword, updateAccountProfile, getPublicProfile, getUserPosts, getCommunityMembers, getPublicCommunityPosts, followUser, unfollowUser, getCommunityFeed, getMyPosts, createCommunityPost, likeCommunityPost, unlikeCommunityPost, getCommunityPostComments, createCommunityComment, deleteCommunityComment, getNotifications, markNotificationRead, markAllNotificationsRead, getMyStats, getAdminStatus, bootstrapAdmin, getAdminStats, reportCommunityPost, getAdminReports, reviewAdminReport, getAdminManualFixtures, createAdminManualFixture, updateAdminManualFixture, getAdminManualFixtureEvents, createAdminManualFixtureEvent, deleteAdminManualFixtureEvent } from "./services/authApi";
+import { getCurrentUser, loginAccount, logoutAccount, registerAccount, requestPasswordReset, resetAccountPassword, updateAccountProfile, getPublicProfile, getUserPosts, getCommunityMembers, getPublicCommunityPosts, followUser, unfollowUser, getCommunityFeed, getMyPosts, createCommunityPost, likeCommunityPost, unlikeCommunityPost, getCommunityPostComments, createCommunityComment, deleteCommunityComment, getNotifications, markNotificationRead, markAllNotificationsRead, getMyStats, getAdminStatus, bootstrapAdmin, getAdminStats, reportCommunityPost, getAdminReports, reviewAdminReport, getAdminManualFixtures, createAdminManualFixture, updateAdminManualFixture, getAdminManualFixtureEvents, createAdminManualFixtureEvent, updateAdminManualFixtureEvent, deleteAdminManualFixtureEvent } from "./services/authApi";
 import type { FutPulsePublicProfile, FutPulseUser, FutPulsePost, FutPulseCommunityMember, FutPulsePostCategory, FutPulseComment, FutPulseNotification, FutPulseReportReason, FutPulseModerationReport, FutPulseManualFixture, ManualFixtureStatus, ManualFixtureEventType, FutPulseManualFixtureEvent } from "./services/authApi";
 
 type Language = "FR" | "EN";
@@ -1074,6 +1074,7 @@ function AdminManualFixtures({ language }: { language: Language }) {
   const [venue, setVenue] = useState("");
   const [expandedFixtureId, setExpandedFixtureId] = useState("");
   const [fixtureEvents, setFixtureEvents] = useState<Record<string, FutPulseManualFixtureEvent[]>>({});
+  const [editingEventId, setEditingEventId] = useState("");
   const [eventDraft, setEventDraft] = useState({
     teamSide: "home" as "home" | "away",
     eventType: "goal" as ManualFixtureEventType,
@@ -1124,6 +1125,21 @@ function AdminManualFixtures({ language }: { language: Language }) {
     catch { setError(fr ? "Impossible de charger les événements." : "Could not load events."); }
   };
 
+  const resetFixtureEventDraft = () => {
+    setEditingEventId("");
+    setEventDraft({ teamSide: "home", eventType: "goal", minute: "", addedTime: "", playerName: "", relatedPlayerName: "", detail: "" });
+  };
+
+  const startEditFixtureEvent = (item: FutPulseManualFixtureEvent) => {
+    setEditingEventId(item.id);
+    setEventDraft({
+      teamSide: item.teamSide, eventType: item.eventType, minute: String(item.minute),
+      addedTime: item.addedTime === null ? "" : String(item.addedTime),
+      playerName: item.playerName, relatedPlayerName: item.relatedPlayerName ?? "", detail: item.detail ?? ""
+    });
+    setError(""); setMessage("");
+  };
+
   const createFixtureEvent = async (event: FormEvent<HTMLFormElement>, fixtureId: string) => {
     event.preventDefault();
     const minute = Number(eventDraft.minute);
@@ -1136,22 +1152,29 @@ function AdminManualFixtures({ language }: { language: Language }) {
     }
     setBusy(true); setError(""); setMessage("");
     try {
-      await createAdminManualFixtureEvent({
+      const input = {
         fixtureId, teamSide: eventDraft.teamSide, eventType: eventDraft.eventType,
         minute, addedTime, playerName: eventDraft.playerName.trim(),
         relatedPlayerName: eventDraft.relatedPlayerName.trim(), detail: eventDraft.detail.trim()
-      });
+      };
+      if (editingEventId) await updateAdminManualFixtureEvent({ ...input, eventId: editingEventId });
+      else await createAdminManualFixtureEvent(input);
       await loadFixtureEvents(fixtureId);
-      setEventDraft((current) => ({ ...current, minute: "", addedTime: "", playerName: "", relatedPlayerName: "", detail: "" }));
-      setMessage(fr ? "Événement ajouté." : "Event added.");
-    } catch { setError(fr ? "Impossible d'ajouter cet événement." : "Could not add this event."); }
-    finally { setBusy(false); }
+      resetFixtureEventDraft();
+      setMessage(fr ? (editingEventId ? "Événement modifié." : "Événement ajouté.") : (editingEventId ? "Event updated." : "Event added."));
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "";
+      setError(reason === "duplicate_fixture_event"
+        ? (fr ? "Cet événement existe déjà pour cette minute." : "This event already exists for this minute.")
+        : (fr ? "Impossible d'enregistrer cet événement." : "Could not save this event."));
+    } finally { setBusy(false); }
   };
 
   const removeFixtureEvent = async (eventId: string, fixtureId: string) => {
     setBusy(true); setError(""); setMessage("");
     try {
       await deleteAdminManualFixtureEvent(eventId);
+      if (editingEventId === eventId) resetFixtureEventDraft();
       await loadFixtureEvents(fixtureId);
       setMessage(fr ? "Événement supprimé." : "Event deleted.");
     } catch { setError(fr ? "Impossible de supprimer cet événement." : "Could not delete this event."); }
@@ -1211,14 +1234,14 @@ function AdminManualFixtures({ language }: { language: Language }) {
             <label>{fr ? "Joueur" : "Player"}<input required maxLength={100} value={eventDraft.playerName} onChange={(e) => setEventDraft((current) => ({ ...current, playerName: e.target.value }))} /></label>
             <label>{fr ? "Joueur associé (facultatif)" : "Related player (optional)"}<input maxLength={100} value={eventDraft.relatedPlayerName} onChange={(e) => setEventDraft((current) => ({ ...current, relatedPlayerName: e.target.value }))} placeholder={eventDraft.eventType === "substitution" ? (fr ? "Joueur remplacé" : "Player substituted") : (fr ? "Passeur, par exemple" : "Assist, for example")} /></label>
             <label>{fr ? "Détail (facultatif)" : "Detail (optional)"}<input maxLength={200} value={eventDraft.detail} onChange={(e) => setEventDraft((current) => ({ ...current, detail: e.target.value }))} /></label>
-            <button className="account-submit" type="submit" disabled={busy}>{busy ? (fr ? "Enregistrement…" : "Saving…") : (fr ? "Ajouter l'événement" : "Add event")}</button>
+            <div className="account-actions"><button className="account-submit" type="submit" disabled={busy}>{busy ? (fr ? "Enregistrement…" : "Saving…") : (editingEventId ? (fr ? "Enregistrer les modifications" : "Save changes") : (fr ? "Ajouter l'événement" : "Add event"))}</button>{editingEventId && <button className="account-secondary" type="button" disabled={busy} onClick={resetFixtureEventDraft}>{fr ? "Annuler" : "Cancel"}</button>}</div>
           </form>
           {!fixtureEvents[fixture.id] ? <p className="community-status">{fr ? "Chargement…" : "Loading…"}</p> : fixtureEvents[fixture.id].length === 0 ? <p className="community-status">{fr ? "Aucun événement enregistré." : "No events recorded."}</p> :
             <ul className="admin-event-list">{fixtureEvents[fixture.id].map((item) => <li key={item.id}>
               <span><strong>{item.minute}{item.addedTime !== null ? "+" + item.addedTime : ""}'</strong> · {item.teamSide === "home" ? fixture.homeTeamName : fixture.awayTeamName} · {({
                 goal: fr ? "But" : "Goal", own_goal: fr ? "But contre son camp" : "Own goal", penalty_scored: fr ? "Penalty marqué" : "Penalty scored", penalty_missed: fr ? "Penalty manqué" : "Penalty missed", yellow_card: fr ? "Carton jaune" : "Yellow card", red_card: fr ? "Carton rouge" : "Red card", substitution: fr ? "Remplacement" : "Substitution", var: "VAR"
               } as Record<ManualFixtureEventType, string>)[item.eventType]} — {item.playerName}{item.relatedPlayerName ? " (" + item.relatedPlayerName + ")" : ""}{item.detail ? " · " + item.detail : ""}</span>
-              <button className="account-secondary" type="button" disabled={busy} onClick={() => void removeFixtureEvent(item.id, fixture.id)}>{fr ? "Supprimer" : "Delete"}</button>
+              <div className="account-actions"><button className="account-secondary" type="button" disabled={busy} onClick={() => startEditFixtureEvent(item)}>{fr ? "Modifier" : "Edit"}</button><button className="account-secondary" type="button" disabled={busy} onClick={() => void removeFixtureEvent(item.id, fixture.id)}>{fr ? "Supprimer" : "Delete"}</button></div>
             </li>)}</ul>}
         </div>}
       </div>)}</div>}
