@@ -294,6 +294,12 @@ export async function createAdminManualFixtureEvent(input: {
   const result = await request<{ event: FutPulseManualFixtureEvent }>("admin/manual-fixtures/events", input);
   return result.event;
 }
+export async function updateAdminManualFixtureEvent(input: {
+  eventId: string; fixtureId: string; teamSide: "home" | "away"; eventType: ManualFixtureEventType;
+  minute: number; addedTime: number | null; playerName: string; relatedPlayerName: string; detail: string;
+}): Promise<void> {
+  await request("admin/manual-fixtures/events/update", input);
+}
 export async function deleteAdminManualFixtureEvent(eventId: string): Promise<void> {
   await request("admin/manual-fixtures/events/delete", { eventId });
 }
