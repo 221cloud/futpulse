@@ -406,8 +406,8 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     const nextScore = fixtureEventScore(eventType, teamSide as "home" | "away");
     const results = await db.batch([
       db.prepare(
-        "UPDATE manual_football_fixture_events SET team_side = ?, event_type = ?, minute = ?, added_time = ?, player_name = ?, related_player_name = ?, detail = ? WHERE id = ? AND fixture_id = ?"
-      ).bind(teamSide, eventType, minute, addedTime, playerName, relatedPlayerName || null, detail || null, eventId, fixtureId),
+        "UPDATE manual_football_fixture_events SET team_side = ?, event_type = ?, minute = ?, added_time = ?, player_name = ?, related_player_name = ?, detail = ? WHERE id = ? AND fixture_id = ? AND NOT EXISTS (SELECT 1 FROM manual_football_fixture_events WHERE fixture_id = ? AND id != ? AND team_side = ? AND event_type = ? AND minute = ? AND COALESCE(added_time, -1) = COALESCE(?, -1) AND player_name = ? AND COALESCE(related_player_name, '') = ? AND COALESCE(detail, '') = ?)"
+      ).bind(teamSide, eventType, minute, addedTime, playerName, relatedPlayerName || null, detail || null, eventId, fixtureId, fixtureId, eventId, teamSide, eventType, minute, addedTime, playerName, relatedPlayerName, detail),
       db.prepare(
         "UPDATE manual_football_fixtures SET home_score = MAX(COALESCE(home_score, 0) + ?, 0), away_score = MAX(COALESCE(away_score, 0) + ?, 0), updated_by = ?, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM manual_football_fixture_events WHERE id = ?)"
       ).bind(nextScore.home - previousScore.home, nextScore.away - previousScore.away, viewer.id, now, fixtureId, eventId)
