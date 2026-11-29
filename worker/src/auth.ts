@@ -95,6 +95,11 @@ async function currentUser(request: Request, db: D1Database): Promise<{ id: stri
   const now = Math.floor(Date.now() / 1000);
   return db.prepare("SELECT users.id, users.email, users.display_name, users.email_verified_at, users.avatar_data, users.bio, users.profile_public, users.is_admin, users.created_at FROM sessions JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ? AND sessions.expires_at > ?").bind(tokenHash, now).first();
 }
+function fixtureEventScore(eventType: string, teamSide: "home" | "away"): { home: number; away: number } {
+  if (eventType === "own_goal") return teamSide === "home" ? { home: 0, away: 1 } : { home: 1, away: 0 };
+  if (eventType === "goal" || eventType === "penalty_scored") return teamSide === "home" ? { home: 1, away: 0 } : { home: 0, away: 1 };
+  return { home: 0, away: 0 };
+}
 export async function handleAuth(request: Request, env: AuthEnv, origin?: string): Promise<Response | null> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/v1/auth/")) return null;
@@ -355,21 +360,60 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     const fixture = await db.prepare("SELECT id FROM manual_football_fixtures WHERE id = ?").bind(fixtureId).first<{ id: string }>();
     if (!fixture) return reply({ error: "fixture_not_found" }, 404, origin);
     const id = crypto.randomUUID();
-    const homeScoreDelta = eventType === "own_goal"
-      ? (teamSide === "away" ? 1 : 0)
-      : (teamSide === "home" && ["goal", "penalty_scored"].includes(eventType) ? 1 : 0);
-    const awayScoreDelta = eventType === "own_goal"
-      ? (teamSide === "home" ? 1 : 0)
-      : (teamSide === "away" && ["goal", "penalty_scored"].includes(eventType) ? 1 : 0);
-    await db.batch([
+    const scoreDelta = fixtureEventScore(eventType, teamSide as "home" | "away");
+    const results = await db.batch([
       db.prepare(
-        "INSERT INTO manual_football_fixture_events (id, fixture_id, team_side, event_type, minute, added_time, player_name, related_player_name, detail, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(id, fixtureId, teamSide, eventType, minute, addedTime, playerName, relatedPlayerName || null, detail || null, viewer.id, now),
+        "INSERT INTO manual_football_fixture_events (id, fixture_id, team_side, event_type, minute, added_time, player_name, related_player_name, detail, created_by, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM manual_football_fixture_events WHERE fixture_id = ? AND team_side = ? AND event_type = ? AND minute = ? AND COALESCE(added_time, -1) = COALESCE(?, -1) AND player_name = ? AND COALESCE(related_player_name, '') = ? AND COALESCE(detail, '') = ?)"
+      ).bind(id, fixtureId, teamSide, eventType, minute, addedTime, playerName, relatedPlayerName || null, detail || null, viewer.id, now, fixtureId, teamSide, eventType, minute, addedTime, playerName, relatedPlayerName, detail),
       db.prepare(
-        "UPDATE manual_football_fixtures SET home_score = COALESCE(home_score, 0) + ?, away_score = COALESCE(away_score, 0) + ?, updated_by = ?, updated_at = ? WHERE id = ?"
-      ).bind(homeScoreDelta, awayScoreDelta, viewer.id, now, fixtureId)
+        "UPDATE manual_football_fixtures SET home_score = COALESCE(home_score, 0) + ?, away_score = COALESCE(away_score, 0) + ?, updated_by = ?, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM manual_football_fixture_events WHERE id = ?)"
+      ).bind(scoreDelta.home, scoreDelta.away, viewer.id, now, fixtureId, id)
     ]);
+    if ((results[0]?.meta?.changes ?? 0) === 0) return reply({ error: "duplicate_fixture_event" }, 409, origin);
     return reply({ status: "event_created", event: { id, fixtureId, teamSide, eventType, minute, addedTime, playerName, relatedPlayerName: relatedPlayerName || null, detail: detail || null, createdAt: now } }, 201, origin);
+  }
+
+  if (route === "admin/manual-fixtures/events/update") {
+    const viewer = await currentUser(request, db);
+    if (!viewer) return reply({ error: "not_authenticated" }, 401, origin);
+    if (!viewer.is_admin) return reply({ error: "admin_required" }, 403, origin);
+    const eventId = typeof body.eventId === "string" ? body.eventId : "";
+    const fixtureId = typeof body.fixtureId === "string" ? body.fixtureId : "";
+    const teamSide = typeof body.teamSide === "string" ? body.teamSide : "";
+    const eventType = typeof body.eventType === "string" ? body.eventType : "";
+    const minute = typeof body.minute === "number" ? body.minute : Number.NaN;
+    const addedTime = body.addedTime == null || body.addedTime === "" ? null : typeof body.addedTime === "number" ? body.addedTime : Number.NaN;
+    const playerName = typeof body.playerName === "string" ? body.playerName.trim() : "";
+    const relatedPlayerName = typeof body.relatedPlayerName === "string" ? body.relatedPlayerName.trim() : "";
+    const detail = typeof body.detail === "string" ? body.detail.trim() : "";
+    const eventTypes = ["goal", "own_goal", "penalty_scored", "penalty_missed", "yellow_card", "red_card", "substitution", "var"];
+    if (!/^[0-9a-f-]{36}$/i.test(eventId) || !/^[0-9a-f-]{36}$/i.test(fixtureId)) return reply({ error: "event_not_found" }, 404, origin);
+    if (!["home", "away"].includes(teamSide) || !eventTypes.includes(eventType) ||
+        !Number.isInteger(minute) || minute < 0 || minute > 130 ||
+        (addedTime !== null && (!Number.isInteger(addedTime) || addedTime < 0 || addedTime > 30)) ||
+        !playerName || playerName.length > 100 || relatedPlayerName.length > 100 || detail.length > 200) {
+      return reply({ error: "invalid_fixture_event" }, 400, origin);
+    }
+    const existing = await db.prepare(
+      "SELECT id, team_side, event_type FROM manual_football_fixture_events WHERE id = ? AND fixture_id = ?"
+    ).bind(eventId, fixtureId).first<{ id: string; team_side: "home" | "away"; event_type: string }>();
+    if (!existing) return reply({ error: "event_not_found" }, 404, origin);
+    const duplicate = await db.prepare(
+      "SELECT id FROM manual_football_fixture_events WHERE fixture_id = ? AND id != ? AND team_side = ? AND event_type = ? AND minute = ? AND COALESCE(added_time, -1) = COALESCE(?, -1) AND player_name = ? AND COALESCE(related_player_name, '') = ? AND COALESCE(detail, '') = ?"
+    ).bind(fixtureId, eventId, teamSide, eventType, minute, addedTime, playerName, relatedPlayerName, detail).first<{ id: string }>();
+    if (duplicate) return reply({ error: "duplicate_fixture_event" }, 409, origin);
+    const previousScore = fixtureEventScore(existing.event_type, existing.team_side);
+    const nextScore = fixtureEventScore(eventType, teamSide as "home" | "away");
+    const results = await db.batch([
+      db.prepare(
+        "UPDATE manual_football_fixture_events SET team_side = ?, event_type = ?, minute = ?, added_time = ?, player_name = ?, related_player_name = ?, detail = ? WHERE id = ? AND fixture_id = ?"
+      ).bind(teamSide, eventType, minute, addedTime, playerName, relatedPlayerName || null, detail || null, eventId, fixtureId),
+      db.prepare(
+        "UPDATE manual_football_fixtures SET home_score = MAX(COALESCE(home_score, 0) + ?, 0), away_score = MAX(COALESCE(away_score, 0) + ?, 0), updated_by = ?, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM manual_football_fixture_events WHERE id = ?)"
+      ).bind(nextScore.home - previousScore.home, nextScore.away - previousScore.away, viewer.id, now, fixtureId, eventId)
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) === 0) return reply({ error: "event_not_found" }, 404, origin);
+    return reply({ status: "event_updated" }, 200, origin);
   }
 
   if (route === "admin/manual-fixtures/events/delete") {
