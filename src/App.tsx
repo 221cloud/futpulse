@@ -1157,11 +1157,12 @@ function AdminManualFixtures({ language }: { language: Language }) {
         minute, addedTime, playerName: eventDraft.playerName.trim(),
         relatedPlayerName: eventDraft.relatedPlayerName.trim(), detail: eventDraft.detail.trim()
       };
-      if (editingEventId) await updateAdminManualFixtureEvent({ ...input, eventId: editingEventId });
+      const wasEditing = Boolean(editingEventId);
+      if (wasEditing) await updateAdminManualFixtureEvent({ ...input, eventId: editingEventId });
       else await createAdminManualFixtureEvent(input);
       await loadFixtureEvents(fixtureId);
       resetFixtureEventDraft();
-      setMessage(fr ? (editingEventId ? "Événement modifié." : "Événement ajouté.") : (editingEventId ? "Event updated." : "Event added."));
+      setMessage(fr ? (wasEditing ? "Événement modifié." : "Événement ajouté.") : (wasEditing ? "Event updated." : "Event added."));
     } catch (err) {
       const reason = err instanceof Error ? err.message : "";
       setError(reason === "duplicate_fixture_event"
