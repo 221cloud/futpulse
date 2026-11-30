@@ -309,6 +309,21 @@ export async function getAdminManualFixtureLineups(fixtureId: string): Promise<F
     };
   });
 }
+export interface FutPulseLineupResearchResult {
+  title: string;
+  url: string;
+  publishedAt: string;
+  source: string;
+  snippet: string;
+}
+export async function searchAdminLineupSources(input: {
+  homeTeam: string;
+  awayTeam: string;
+  matchDate: string;
+}): Promise<{ results: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string }> {
+  return request("admin/lineup-research", input);
+}
+
 export async function saveAdminManualFixtureLineup(input: {
   fixtureId: string;
   teamSide: "home" | "away";
