@@ -1455,7 +1455,7 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
   };
   const eventMinute = (event: MatchDetailsData["events"][number]) =>
     event.time?.elapsed == null ? "—" : `${event.time.elapsed}${event.time.extra ? "+" + event.time.extra : ""}'`;
-  const eventKind = (event: MatchDetailsData["events"][number]) => {
+  const eventKind = (event: MatchDetailsData["events"][number]): "own-goal" | "penalty-missed" | "penalty" | "yellow-card" | "red-card" | "substitution" | "var" | "goal" | "other" => {
     const value = `${event.detail ?? ""} ${event.type ?? ""}`.toLowerCase();
     if (value.includes("contre son camp") || value.includes("own goal")) return "own-goal";
     if (value.includes("penalty manqué") || value.includes("penalty missed")) return "penalty-missed";
@@ -1470,7 +1470,7 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
   const eventTag = (event: MatchDetailsData["events"][number]) => ({
     "own-goal": "CSC", "penalty-missed": "PEN. MANQUÉ", penalty: "PEN.", goal: "BUT",
     "yellow-card": "JAUNE", "red-card": "ROUGE", substitution: "CHANGEMENT", var: "VAR", other: "INFO"
-  }[eventKind(event)]);
+  } as Record<ReturnType<typeof eventKind>, string>)[eventKind(event)];
   const eventIcon = (event: MatchDetailsData["events"][number]) => {
     const kind = eventKind(event);
     if (kind === "goal" || kind === "own-goal" || kind === "penalty") return "⚽";
