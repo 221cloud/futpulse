@@ -541,7 +541,8 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
           max_completion_tokens: 1200,
           temperature: 0.1
         });
-        const raw = typeof generated === "string" ? generated : (generated?.response || generated?.result?.response || generated?.output_text || generated?.choices?.[0]?.message?.content || "");
+        const output = generated as any;
+        const raw = typeof output === "string" ? output : (output?.response || output?.result?.response || output?.output_text || output?.choices?.[0]?.message?.content || "");
         const text = String(raw).trim();
         const parsed = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
         const allowedPlayers = Array.isArray(parsed.players) ? parsed.players.slice(0, 31) : [];
