@@ -8,7 +8,7 @@ import { getNewsArticles } from "./services/newsApi";
 import type { NewsArticle } from "./services/newsApi";
 import { parseLineupSource } from "./services/lineupAssistant";
 import { getCurrentUser, loginAccount, logoutAccount, registerAccount, requestPasswordReset, resetAccountPassword, updateAccountProfile, getPublicProfile, getUserPosts, getCommunityMembers, getPublicCommunityPosts, followUser, unfollowUser, getCommunityFeed, getMyPosts, createCommunityPost, likeCommunityPost, unlikeCommunityPost, getCommunityPostComments, createCommunityComment, deleteCommunityComment, getNotifications, markNotificationRead, markAllNotificationsRead, getMyStats, getAdminStatus, bootstrapAdmin, getAdminStats, reportCommunityPost, getAdminReports, reviewAdminReport, getAdminManualFixtures, createAdminManualFixture, updateAdminManualFixture, getAdminManualFixtureEvents, createAdminManualFixtureEvent, updateAdminManualFixtureEvent, deleteAdminManualFixtureEvent, getAdminManualFixtureLineups, saveAdminManualFixtureLineup, searchAdminLineupSources } from "./services/authApi";
-import type { FutPulsePublicProfile, FutPulseUser, FutPulsePost, FutPulseCommunityMember, FutPulsePostCategory, FutPulseComment, FutPulseNotification, FutPulseReportReason, FutPulseModerationReport, FutPulseManualFixture, ManualFixtureStatus, ManualFixtureEventType, FutPulseManualFixtureEvent, FutPulseLineupResearchResult } from "./services/authApi";
+import type { FutPulsePublicProfile, FutPulseUser, FutPulsePost, FutPulseCommunityMember, FutPulsePostCategory, FutPulseComment, FutPulseNotification, FutPulseReportReason, FutPulseModerationReport, FutPulseManualFixture, ManualFixtureStatus, ManualFixtureEventType, FutPulseManualFixtureEvent, FutPulseLineupResearchResult, FutPulseLineupResearchAnalysis } from "./services/authApi";
 
 type Language = "FR" | "EN";
 type Tab = "home" | "matches" | "news" | "featured" | "community" | "favorites" | "profile";
@@ -572,6 +572,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
   const [researchDate, setResearchDate] = useState(fixture.kickoffAt.slice(0, 10));
   const [researchLoading, setResearchLoading] = useState(false);
   const [researchResults, setResearchResults] = useState<FutPulseLineupResearchResult[]>([]);
+  const [researchAnalysis, setResearchAnalysis] = useState<FutPulseLineupResearchAnalysis | null>(null);
   const [researchNote, setResearchNote] = useState("");
   const [assistantSide, setAssistantSide] = useState<"home" | "away">("home");
   const [sourceUrl, setSourceUrl] = useState("");
@@ -586,6 +587,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
     setResearchLoading(true);
     setError("");
     setResearchResults([]);
+    setResearchAnalysis(null);
     setResearchNote("");
     try {
       const result = await searchAdminLineupSources({
@@ -594,6 +596,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
         matchDate: researchDate
       });
       setResearchResults(result.results);
+      setResearchAnalysis(result.analysis);
       setResearchNote(result.note);
       if (result.results.length === 0) setMessage(fr ? "Aucune source indexée trouvée pour ce match et cette date." : "No indexed sources found for this match and date.");
     } catch (err) {
@@ -698,6 +701,18 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
       <button type="button" className="account-submit" onClick={() => void searchSources()} disabled={researchLoading}>
         {researchLoading ? (fr ? "Recherche en cours…" : "Searching…") : (fr ? "Rechercher les informations" : "Search for information")}
       </button>
+      {researchAnalysis && <div className="lineup-assistant-result">
+        <div className="lineup-assistant-result-head"><strong>{fr ? "Analyse de FutPulse AI" : "FutPulse AI analysis"}</strong><span>{researchAnalysis.players.length} {fr ? "joueur(s) repéré(s)" : "players detected"}</span></div>
+        {researchAnalysis.summary && <p>{researchAnalysis.summary}</p>}
+        {researchAnalysis.formation && <p>{fr ? "Formation possible :" : "Possible formation:"} <strong>{researchAnalysis.formation}</strong></p>}
+        {researchAnalysis.players.length > 0 ? <ul>{researchAnalysis.players.map((player, index) => <li key={player.name + index}>
+          <strong>{player.name}</strong>
+          <small>{player.teamSide === "home" ? fixture.homeTeamName : player.teamSide === "away" ? fixture.awayTeamName : (fr ? "Équipe à confirmer" : "Team to confirm")} · {player.role === "starter" ? (fr ? "Titulaire" : "Starter") : player.role === "substitute" ? (fr ? "Remplaçant" : "Substitute") : (fr ? "Rôle à confirmer" : "Role to confirm")} · {player.confidence}</small>
+          <p>{player.evidence}</p>
+          {player.sourceUrl && <a href={player.sourceUrl} target="_blank" rel="noreferrer">{fr ? "Vérifier la preuve ↗" : "Verify evidence ↗"}</a>}
+        </li>)}</ul> : <p className="lineup-assistant-note">{fr ? "Aucun joueur n'a pu être identifié avec suffisamment d'éléments dans les extraits trouvés. Consulte les sources originales." : "No player could be identified reliably from the available excerpts. Open the original sources."}</p>}
+        {researchAnalysis.warnings.map((warning, index) => <p className="lineup-assistant-note" key={index}>{warning}</p>)}
+      </div>}
       {researchResults.length > 0 && <div className="lineup-assistant-result">
         <div className="lineup-assistant-result-head"><strong>{fr ? "Sources trouvées" : "Sources found"}</strong><span>{researchResults.length}</span></div>
         <ul>{researchResults.map((item, index) => <li key={item.url + index}>
