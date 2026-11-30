@@ -288,20 +288,26 @@ export async function getAdminManualFixtureLineups(fixtureId: string): Promise<F
   });
   const result = await response.json().catch(() => ({})) as { lineups?: Array<{ teamSide: "home" | "away"; formation: string; starters: Array<Record<string, unknown>>; substitutes: Array<Record<string, unknown>> }>; error?: string };
   if (!response.ok) throw new Error(result.error ?? "manual_fixture_lineups_unavailable");
-  return (result.lineups ?? []).map((lineup) => ({
-    teamSide: lineup.teamSide,
-    formation: lineup.formation,
-    players: [...(lineup.starters ?? []).map((player, index) => ({ ...player, role: "starter" as const, displayOrder: Number(player.displayOrder ?? index) })), ...(lineup.substitutes ?? []).map((player, index) => ({ ...player, role: "substitute" as const, displayOrder: Number(player.displayOrder ?? index) }))].map((player) => ({
-      id: typeof player.id === "string" ? player.id : undefined,
-      name: String(player.name ?? ""),
-      shirtNumber: player.shirtNumber == null ? null : Number(player.shirtNumber),
-      position: String(player.position ?? ""),
-      role: player.role,
-      displayOrder: player.displayOrder,
-      gridRow: player.gridRow == null ? null : Number(player.gridRow),
-      gridColumn: player.gridColumn == null ? null : Number(player.gridColumn)
-    }))
-  }));
+  return (result.lineups ?? []).map((lineup) => {
+    const players: Array<Record<string, unknown> & { role: ManualFixtureLineupRole; displayOrder: number }> = [
+      ...(lineup.starters ?? []).map((player, index) => ({ ...player, role: "starter" as const, displayOrder: Number(player.displayOrder ?? index) })),
+      ...(lineup.substitutes ?? []).map((player, index) => ({ ...player, role: "substitute" as const, displayOrder: Number(player.displayOrder ?? index) }))
+    ];
+    return {
+      teamSide: lineup.teamSide,
+      formation: lineup.formation,
+      players: players.map((player) => ({
+        id: typeof player.id === "string" ? player.id : undefined,
+        name: String(player.name ?? ""),
+        shirtNumber: player.shirtNumber == null ? null : Number(player.shirtNumber),
+        position: String(player.position ?? ""),
+        role: player.role,
+        displayOrder: player.displayOrder,
+        gridRow: player.gridRow == null ? null : Number(player.gridRow),
+        gridColumn: player.gridColumn == null ? null : Number(player.gridColumn)
+      }))
+    };
+  });
 }
 export async function saveAdminManualFixtureLineup(input: {
   fixtureId: string;
