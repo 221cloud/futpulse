@@ -494,41 +494,60 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     };
     const nextDate = new Date(Date.parse(matchDate + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
     const terms = '(composition OR "onze de départ" OR lineup OR titulaires OR "feuille de match" OR "onze entrant")';
-    const queries = [
-      '"' + homeTeam + '" "' + awayTeam + '" after:' + matchDate + ' before:' + nextDate + ' ' + terms,
-      'site:facebook.com "' + homeTeam + '" "' + awayTeam + '" after:' + matchDate + ' before:' + nextDate + ' ' + terms
+    const googleQueries = [
+      { query: '"' + homeTeam + '" "' + awayTeam + '" after:' + matchDate + ' before:' + nextDate + ' ' + terms, searchType: "web_news", source: "Google News" },
+      { query: 'site:facebook.com "' + homeTeam + '" "' + awayTeam + '" after:' + matchDate + ' before:' + nextDate + ' ' + terms, searchType: "facebook_indexed", source: "Google News / Facebook" }
+    ];
+    const bingQueries = [
+      { query: '"' + homeTeam + '" "' + awayTeam + '" "' + matchDate + '" ' + terms, searchType: "web_general", source: "Bing Web" },
+      { query: 'site:facebook.com "' + homeTeam + '" "' + awayTeam + '" ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" },
+      { query: 'site:facebook.com "' + homeTeam + '" "' + matchDate + '" ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" },
+      { query: 'site:facebook.com "' + awayTeam + '" "' + matchDate + '" ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" }
     ];
     const collected: Array<{ title: string; url: string; publishedAt: string; source: string; snippet: string; searchType: string }> = [];
     const failures: string[] = [];
-    await Promise.all(queries.map(async (query, index) => {
-      const feedUrl = new URL("https://news.google.com/rss/search");
-      feedUrl.searchParams.set("q", query);
-      feedUrl.searchParams.set("hl", "fr");
-      feedUrl.searchParams.set("gl", "SN");
-      feedUrl.searchParams.set("ceid", "SN:fr");
+    const searchFeed = async (entry: { query: string; searchType: string; source: string }, provider: "google_news" | "bing_web", index: number) => {
+      const feedUrl = provider === "google_news"
+        ? new URL("https://news.google.com/rss/search")
+        : new URL("https://www.bing.com/search");
+      feedUrl.searchParams.set(provider === "google_news" ? "q" : "q", entry.query);
+      if (provider === "google_news") {
+        feedUrl.searchParams.set("hl", "fr");
+        feedUrl.searchParams.set("gl", "SN");
+        feedUrl.searchParams.set("ceid", "SN:fr");
+      } else {
+        feedUrl.searchParams.set("format", "rss");
+        feedUrl.searchParams.set("setlang", "fr");
+      }
       try {
         const response = await fetch(feedUrl.toString(), {
-          headers: { Accept: "application/rss+xml, application/xml, text/xml", "User-Agent": "FutPulse/1.0 (+https://futpulse.pages.dev)" },
-          signal: AbortSignal.timeout(8000)
+          headers: { Accept: "application/rss+xml, application/xml, text/xml", "User-Agent": "Mozilla/5.0 (compatible; FutPulse/1.0; +https://futpulse.pages.dev)" },
+          signal: AbortSignal.timeout(10000)
         });
-        if (!response.ok) { failures.push("search_" + (index + 1) + "_http_" + response.status); return; }
+        if (!response.ok) { failures.push(provider + "_search_" + (index + 1) + "_http_" + response.status); return; }
         const xml = await response.text();
-        const items = [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].slice(0, 10).map((match) => {
+        const items = [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].slice(0, 8).map((match) => {
           const item = match[1];
           const sourceMatch = item.match(/<source(?:\s[^>]*)?>([\s\S]*?)<\/source>/i);
           return {
             title: readTag(item, "title"),
             url: readTag(item, "link"),
             publishedAt: readTag(item, "pubDate"),
-            source: sourceMatch ? decodeXml(sourceMatch[1].replace(/<[^>]+>/g, "").trim()) : "",
-            snippet: readTag(item, "description").slice(0, 700),
-            searchType: index === 1 ? "facebook_indexed" : "web_news"
+            source: sourceMatch ? decodeXml(sourceMatch[1].replace(/<[^>]+>/g, "").trim()) : entry.source,
+            snippet: readTag(item, "description").slice(0, 900),
+            searchType: entry.searchType
           };
         }).filter((item) => item.title && /^https:\/\//i.test(item.url));
         collected.push(...items);
-      } catch { failures.push("search_" + (index + 1) + "_unavailable"); }
-    }));
-    const uniqueResults = [...new Map(collected.map((item) => [item.url, item])).values()].slice(0, 16);
+      } catch {
+        failures.push(provider + "_search_" + (index + 1) + "_unavailable");
+      }
+    };
+    await Promise.all([
+      ...googleQueries.map((entry, index) => searchFeed(entry, "google_news", index)),
+      ...bingQueries.map((entry, index) => searchFeed(entry, "bing_web", index))
+    ]);
+    const uniqueResults = [...new Map(collected.map((item) => [item.url, item])).values()].slice(0, 24);
     let analysis: { summary: string; formation: string | null; players: Array<{ teamSide: string; name: string; shirtNumber: number | null; position: string; role: string; evidence: string; sourceUrl: string; confidence: string }>; warnings: string[] } | null = null;
     if (uniqueResults.length && env.AI?.run) {
       try {
@@ -538,13 +557,13 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
             { role: "user", content: JSON.stringify({ match: { homeTeam, awayTeam, matchDate }, sources: uniqueResults.map((item) => ({ title: item.title, source: item.source, publishedAt: item.publishedAt, snippet: item.snippet, url: item.url })) }) }
           ],
           chat_template_kwargs: { enable_thinking: false, response_format: { type: "json_object" } },
-          max_completion_tokens: 1200,
+          max_completion_tokens: 1600,
           temperature: 0.1
         });
         const output = generated as any;
         const raw = typeof output === "string" ? output : (output?.response || output?.result?.response || output?.output_text || output?.choices?.[0]?.message?.content || "");
-        const text = String(raw).trim();
-        const parsed = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+        const generatedText = String(raw).trim();
+        const parsed = JSON.parse(generatedText.slice(generatedText.indexOf("{"), generatedText.lastIndexOf("}") + 1));
         const allowedPlayers = Array.isArray(parsed.players) ? parsed.players.slice(0, 31) : [];
         analysis = {
           summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, 500) : "",
@@ -567,16 +586,16 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     }
     return reply({
       query: { homeTeam, awayTeam, matchDate },
-      provider: "Google News RSS + recherche Facebook indexée",
+      provider: "Google News RSS + Bing Web RSS + recherche Facebook indexée",
       searchedAt: new Date().toISOString(),
       results: uniqueResults,
       analysis,
-      diagnostics: { searchFailures: failures, aiAvailable: Boolean(env.AI?.run), aiAnalyzed: Boolean(analysis) },
+      diagnostics: { searchFailures: failures, aiAvailable: Boolean(env.AI?.run), aiAnalyzed: Boolean(analysis), googleNewsResults: uniqueResults.filter((item) => item.source.includes("Google News")).length, bingResults: uniqueResults.filter((item) => item.source.includes("Bing")).length },
       note: uniqueResults.length
         ? (analysis
-          ? "Les résultats publics indexés ont été analysés par l'IA. Les joueurs proposés doivent être vérifiés dans les publications originales. Les photos et publications Facebook non indexées ou protégées ne sont pas accessibles par cette recherche."
-          : "Des sources publiques ont été trouvées, mais l'analyse IA n'a pas abouti. Consulte les sources originales. Les publications Facebook non indexées ou protégées ne sont pas accessibles.")
-        : "Aucune source publique indexée trouvée pour cette rencontre. Les pages Facebook non indexées ou protégées ne sont pas accessibles par cette recherche."
+          ? "Les résultats de Google News et de la recherche Web Bing ont été analysés par l'IA. Les joueurs proposés doivent être vérifiés dans les publications originales. Les publications Facebook non indexées ou protégées peuvent rester introuvables."
+          : "Des sources publiques ont été trouvées, mais l'analyse IA n'a pas abouti. Consulte les sources originales. Les publications Facebook non indexées ou protégées peuvent rester introuvables.")
+        : "Aucune source publique indexée trouvée via Google News et Bing pour cette recherche. Essaie aussi les noms ou surnoms habituels des clubs. Les publications Facebook non indexées ou protégées peuvent rester introuvables."
     }, 200, origin);
   }
 
