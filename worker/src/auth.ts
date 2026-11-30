@@ -469,6 +469,65 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     return reply({ status: "event_deleted" }, 200, origin);
   }
 
+  if (route === "admin/lineup-research") {
+    const viewer = await currentUser(request, db);
+    if (!viewer) return reply({ error: "not_authenticated" }, 401, origin);
+    if (!viewer.is_admin) return reply({ error: "admin_required" }, 403, origin);
+    const homeTeam = typeof body.homeTeam === "string" ? body.homeTeam.trim() : "";
+    const awayTeam = typeof body.awayTeam === "string" ? body.awayTeam.trim() : "";
+    const matchDate = typeof body.matchDate === "string" ? body.matchDate.trim() : "";
+    if (!homeTeam || !awayTeam || homeTeam.length > 100 || awayTeam.length > 100 ||
+        homeTeam.toLowerCase() === awayTeam.toLowerCase() || !/^\\d{4}-\\d{2}-\\d{2}$/.test(matchDate) ||
+        Number.isNaN(Date.parse(matchDate + "T00:00:00Z"))) {
+      return reply({ error: "invalid_lineup_research" }, 400, origin);
+    }
+    const decodeXml = (value: string) => value
+      .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+      .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+      .replace(/&#(\\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
+      .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)));
+    const readTag = (xml: string, tag: string) => {
+      const match = xml.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">", "i"));
+      return match ? decodeXml(match[1].replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ").trim()) : "";
+    };
+    const query = '"' + homeTeam + '" "' + awayTeam + '" after:' + matchDate + ' before:' +
+      new Date(Date.parse(matchDate + "T00:00:00Z") + 86400000).toISOString().slice(0, 10) +
+      ' (composition OR "onze de départ" OR lineup OR titulaires OR feuille de match)';
+    const feedUrl = new URL("https://news.google.com/rss/search");
+    feedUrl.searchParams.set("q", query);
+    feedUrl.searchParams.set("hl", "fr");
+    feedUrl.searchParams.set("gl", "SN");
+    feedUrl.searchParams.set("ceid", "SN:fr");
+    try {
+      const response = await fetch(feedUrl.toString(), {
+        headers: { Accept: "application/rss+xml, application/xml, text/xml", "User-Agent": "FutPulse/1.0 (+https://futpulse.pages.dev)" }
+      });
+      if (!response.ok) return reply({ error: "lineup_search_unavailable", providerStatus: response.status }, 502, origin);
+      const xml = await response.text();
+      const items = [...xml.matchAll(/<item(?:\\s[^>]*)?>([\\s\\S]*?)</item>/gi)].slice(0, 12).map((match) => {
+        const item = match[1];
+        const sourceMatch = item.match(/<source(?:\\s[^>]*)?>([\\s\\S]*?)</source>/i);
+        return {
+          title: readTag(item, "title"),
+          url: readTag(item, "link"),
+          publishedAt: readTag(item, "pubDate"),
+          source: sourceMatch ? decodeXml(sourceMatch[1].replace(/<[^>]+>/g, "").trim()) : "",
+          snippet: readTag(item, "description").slice(0, 500)
+        };
+      }).filter((item) => item.title && item.url);
+      return reply({
+        query: { homeTeam, awayTeam, matchDate },
+        provider: "Google News RSS",
+        searchedAt: new Date().toISOString(),
+        results: items,
+        note: "Résultats issus de contenus publics indexés. Une source peut mentionner le match sans publier la composition officielle. Facebook et les pages nécessitant une connexion ne sont pas lus automatiquement."
+      }, 200, origin);
+    } catch {
+      return reply({ error: "lineup_search_unavailable" }, 502, origin);
+    }
+  }
+
   if (route === "admin/manual-fixtures/lineups") {
     const viewer = await currentUser(request, db);
     if (!viewer) return reply({ error: "not_authenticated" }, 401, origin);
