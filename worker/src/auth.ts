@@ -193,6 +193,33 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     const result = status === "all" ? await statement.all() : await statement.bind(status).all();
     return reply({ reports: result.results ?? [] }, 200, origin);
   }
+  if (request.method === "GET" && route === "public/manual-fixtures/lineups") {
+    const fixtureId = url.searchParams.get("fixtureId") ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(fixtureId)) return reply({ error: "fixture_not_found" }, 404, origin);
+    const fixture = await db.prepare("SELECT id, home_team_name, away_team_name FROM manual_football_fixtures WHERE id = ?").bind(fixtureId).first<{ id: string; home_team_name: string; away_team_name: string }>();
+    if (!fixture) return reply({ error: "fixture_not_found" }, 404, origin);
+    const result = await db.prepare(
+      "SELECT l.team_side AS teamSide, l.formation, p.id, p.player_name AS playerName, p.shirt_number AS shirtNumber, p.position, p.player_role AS playerRole, p.display_order AS displayOrder, p.grid_row AS gridRow, p.grid_column AS gridColumn FROM manual_football_fixture_lineups l LEFT JOIN manual_football_fixture_lineup_players p ON p.lineup_id = l.id WHERE l.fixture_id = ? ORDER BY l.team_side, CASE p.player_role WHEN 'starter' THEN 0 ELSE 1 END, p.display_order"
+    ).bind(fixtureId).all<{
+      teamSide: "home" | "away"; formation: string; id: string | null; playerName: string | null;
+      shirtNumber: number | null; position: string | null; playerRole: "starter" | "substitute" | null;
+      displayOrder: number | null; gridRow: number | null; gridColumn: number | null;
+    }>();
+    const lineups = (["home", "away"] as const).map((teamSide) => {
+      const rows = (result.results ?? []).filter((row) => row.teamSide === teamSide);
+      const players = rows.filter((row) => row.id && row.playerName && row.playerRole).map((row) => ({
+        id: row.id, name: row.playerName, number: row.shirtNumber, position: row.position,
+        role: row.playerRole, displayOrder: row.displayOrder, gridRow: row.gridRow, gridColumn: row.gridColumn
+      }));
+      return {
+        team: { name: teamSide === "home" ? fixture.home_team_name : fixture.away_team_name },
+        formation: rows[0]?.formation ?? "",
+        starters: players.filter((player) => player.role === "starter"),
+        substitutes: players.filter((player) => player.role === "substitute")
+      };
+    });
+    return reply({ lineups, availability: { lineups: lineups.some((lineup) => lineup.starters.length > 0 || lineup.substitutes.length > 0) } }, 200, origin);
+  }
   if (request.method === "GET" && route === "admin/manual-fixtures/events") {
     const viewer = await currentUser(request, db);
     if (!viewer) return reply({ error: "not_authenticated" }, 401, origin);
@@ -440,6 +467,53 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       db.prepare("DELETE FROM manual_football_fixture_events WHERE id = ?").bind(eventId)
     ]);
     return reply({ status: "event_deleted" }, 200, origin);
+  }
+
+  if (route === "admin/manual-fixtures/lineups") {
+    const viewer = await currentUser(request, db);
+    if (!viewer) return reply({ error: "not_authenticated" }, 401, origin);
+    if (!viewer.is_admin) return reply({ error: "admin_required" }, 403, origin);
+    const fixtureId = typeof body.fixtureId === "string" ? body.fixtureId : "";
+    const teamSide = body.teamSide === "home" || body.teamSide === "away" ? body.teamSide : "";
+    const formation = typeof body.formation === "string" ? body.formation.trim() : "";
+    const players = Array.isArray(body.players) ? body.players : [];
+    if (!/^[0-9a-f-]{36}$/i.test(fixtureId) || !teamSide) return reply({ error: "fixture_not_found" }, 404, origin);
+    if (formation.length > 20 || players.length > 31) return reply({ error: "invalid_fixture_lineup" }, 400, origin);
+    const fixture = await db.prepare("SELECT id FROM manual_football_fixtures WHERE id = ?").bind(fixtureId).first<{ id: string }>();
+    if (!fixture) return reply({ error: "fixture_not_found" }, 404, origin);
+    const normalized = players.map((value: unknown, index: number) => {
+      const player = value && typeof value === "object" ? value as Record<string, unknown> : {};
+      const name = typeof player.name === "string" ? player.name.trim() : "";
+      const role = player.role === "starter" || player.role === "substitute" ? player.role : "";
+      const shirtNumber = player.shirtNumber === null || player.shirtNumber === "" || player.shirtNumber === undefined ? null : Number(player.shirtNumber);
+      const gridRow = player.gridRow === null || player.gridRow === "" || player.gridRow === undefined ? null : Number(player.gridRow);
+      const gridColumn = player.gridColumn === null || player.gridColumn === "" || player.gridColumn === undefined ? null : Number(player.gridColumn);
+      const position = typeof player.position === "string" ? player.position.trim() : "";
+      return { name, role, shirtNumber, gridRow, gridColumn, position, displayOrder: index };
+    });
+    const starters = normalized.filter((player) => player.role === "starter");
+    const substitutes = normalized.filter((player) => player.role === "substitute");
+    if (normalized.some((player) => !player.name || player.name.length > 100 || !player.role ||
+        player.position.length > 30 ||
+        (player.shirtNumber !== null && (!Number.isInteger(player.shirtNumber) || player.shirtNumber < 1 || player.shirtNumber > 99)) ||
+        (player.gridRow !== null && (!Number.isInteger(player.gridRow) || player.gridRow < 1 || player.gridRow > 6)) ||
+        (player.gridColumn !== null && (!Number.isInteger(player.gridColumn) || player.gridColumn < 1 || player.gridColumn > 7))) ||
+        starters.length > 11 || substitutes.length > 20) {
+      return reply({ error: "invalid_fixture_lineup" }, 400, origin);
+    }
+    const existing = await db.prepare("SELECT id FROM manual_football_fixture_lineups WHERE fixture_id = ? AND team_side = ?").bind(fixtureId, teamSide).first<{ id: string }>();
+    const lineupId = existing?.id ?? crypto.randomUUID();
+    const statements = [
+      existing
+        ? db.prepare("UPDATE manual_football_fixture_lineups SET formation = ?, updated_by = ?, updated_at = ? WHERE id = ?").bind(formation, viewer.id, now, lineupId)
+        : db.prepare("INSERT INTO manual_football_fixture_lineups (id, fixture_id, team_side, formation, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(lineupId, fixtureId, teamSide, formation, viewer.id, viewer.id, now, now),
+      db.prepare("DELETE FROM manual_football_fixture_lineup_players WHERE lineup_id = ?").bind(lineupId),
+      ...normalized.map((player) => db.prepare(
+        "INSERT INTO manual_football_fixture_lineup_players (id, lineup_id, player_name, shirt_number, position, player_role, display_order, grid_row, grid_column, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(crypto.randomUUID(), lineupId, player.name, player.shirtNumber, player.position, player.role, player.displayOrder, player.gridRow, player.gridColumn, now))
+    ];
+    await db.batch(statements);
+    return reply({ status: "lineup_saved", fixtureId, teamSide, playerCount: normalized.length }, 200, origin);
   }
 
   if (route === "admin/manual-fixtures") {
