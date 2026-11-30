@@ -1686,7 +1686,7 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
       </div>
       <div className="modal-kickoff">{kickoff}</div>
       {match.source === "manual" ? <nav className="match-detail-tabs" aria-label="Rubriques du match">
-        {tabs.filter((tab) => tab.id === "resume" || tab.id === "evenements").map((tab) => <button key={tab.id} className={activeSection === tab.id ? "match-detail-tab active" : "match-detail-tab"} onClick={() => setActiveSection(tab.id)}>{tab.label}</button>)}
+        {tabs.filter((tab) => tab.id === "resume" || tab.id === "compositions" || tab.id === "evenements").map((tab) => <button key={tab.id} className={activeSection === tab.id ? "match-detail-tab active" : "match-detail-tab"} onClick={() => setActiveSection(tab.id)}>{tab.label}</button>)}
       </nav> : <>
         <nav className="match-detail-tabs" aria-label="Rubriques du match">
           {tabs.map((tab) => <button key={tab.id} className={activeSection === tab.id ? "match-detail-tab active" : "match-detail-tab"} onClick={() => setActiveSection(tab.id)}>{tab.label}</button>)}
