@@ -7,6 +7,7 @@
     "APP_ORIGIN": "https://futpulse.pages.dev",
     "API_ORIGIN": "https://futpulse-api.elhadjidame-sall.workers.dev"
   },
+  "ai": { "binding": "AI" },
   "d1_databases": [
     {
       "binding": "DB",
