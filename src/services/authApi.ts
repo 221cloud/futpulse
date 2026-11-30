@@ -10,7 +10,7 @@ export interface FutPulseUser {
   createdAt?: number;
 }
 const API_BASE_URL = import.meta.env.VITE_FUTPULSE_API_URL?.replace(/\/$/, "") ?? "";
-async function request<T>(path: string, body?: Record<string, string | boolean | number | null>): Promise<T> {
+async function request<T>(path: string, body?: Record<string, unknown>): Promise<T> {
   const response = await fetch(`${API_BASE_URL}/api/v1/auth/${path}`, {
     method: body ? "POST" : "GET",
     credentials: "include",
@@ -264,6 +264,52 @@ export async function updateAdminManualFixture(input: {
   fixtureId: string; status: ManualFixtureStatus; homeScore: string; awayScore: string;
 }): Promise<void> {
   await request("admin/manual-fixtures/update", input);
+}
+
+export type ManualFixtureLineupRole = "starter" | "substitute";
+export interface FutPulseManualFixtureLineupPlayer {
+  id?: string;
+  name: string;
+  shirtNumber: number | null;
+  position: string;
+  role: ManualFixtureLineupRole;
+  displayOrder: number;
+  gridRow: number | null;
+  gridColumn: number | null;
+}
+export interface FutPulseManualFixtureLineup {
+  teamSide: "home" | "away";
+  formation: string;
+  players: FutPulseManualFixtureLineupPlayer[];
+}
+export async function getAdminManualFixtureLineups(fixtureId: string): Promise<FutPulseManualFixtureLineup[]> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/auth/public/manual-fixtures/lineups?fixtureId=${encodeURIComponent(fixtureId)}`, {
+    credentials: "include", headers: { Accept: "application/json" }
+  });
+  const result = await response.json().catch(() => ({})) as { lineups?: Array<{ teamSide: "home" | "away"; formation: string; starters: Array<Record<string, unknown>>; substitutes: Array<Record<string, unknown>> }>; error?: string };
+  if (!response.ok) throw new Error(result.error ?? "manual_fixture_lineups_unavailable");
+  return (result.lineups ?? []).map((lineup) => ({
+    teamSide: lineup.teamSide,
+    formation: lineup.formation,
+    players: [...(lineup.starters ?? []).map((player, index) => ({ ...player, role: "starter" as const, displayOrder: Number(player.displayOrder ?? index) })), ...(lineup.substitutes ?? []).map((player, index) => ({ ...player, role: "substitute" as const, displayOrder: Number(player.displayOrder ?? index) }))].map((player) => ({
+      id: typeof player.id === "string" ? player.id : undefined,
+      name: String(player.name ?? ""),
+      shirtNumber: player.number == null ? null : Number(player.number),
+      position: String(player.position ?? ""),
+      role: player.role,
+      displayOrder: player.displayOrder,
+      gridRow: player.gridRow == null ? null : Number(player.gridRow),
+      gridColumn: player.gridColumn == null ? null : Number(player.gridColumn)
+    }))
+  }));
+}
+export async function saveAdminManualFixtureLineup(input: {
+  fixtureId: string;
+  teamSide: "home" | "away";
+  formation: string;
+  players: Array<{ name: string; shirtNumber: number | null; position: string; role: ManualFixtureLineupRole; gridRow: number | null; gridColumn: number | null }>;
+}): Promise<void> {
+  await request("admin/manual-fixtures/lineups", input as unknown as Record<string, unknown>);
 }
 
 export type ManualFixtureEventType = "goal" | "own_goal" | "penalty_scored" | "penalty_missed" | "yellow_card" | "red_card" | "substitution" | "var";
