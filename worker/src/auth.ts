@@ -488,7 +488,7 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
       .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)));
     const readTag = (xml: string, tag: string) => {
-      const match = xml.match(new RegExp("<" + tag + "(?:\s[^>]*)?>([\s\S]*?)</" + tag + ">", "i"));
+      const match = xml.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">", "i"));
       return match ? decodeXml(match[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()) : "";
     };
     const query = '"' + homeTeam + '" "' + awayTeam + '" after:' + matchDate + ' before:' +
@@ -505,9 +505,9 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       });
       if (!response.ok) return reply({ error: "lineup_search_unavailable", providerStatus: response.status }, 502, origin);
       const xml = await response.text();
-      const items = [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)</item>/gi)].slice(0, 12).map((match) => {
+      const items = [...xml.matchAll(/<item(?:\\s[^>]*)?>([\\s\\S]*?)<\\/item>/gi)].slice(0, 12).map((match) => {
         const item = match[1];
-        const sourceMatch = item.match(/<source(?:\s[^>]*)?>([\s\S]*?)</source>/i);
+        const sourceMatch = item.match(/<source(?:\\s[^>]*)?>([\\s\\S]*?)<\\/source>/i);
         return {
           title: readTag(item, "title"),
           url: readTag(item, "link"),
