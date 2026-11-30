@@ -57,7 +57,7 @@ export async function getManualFixtureEvents(fixtureId: string): Promise<MatchDe
       team: lineup.team,
       formation: lineup.formation,
       startXI: lineup.starters.map((player) => ({
-        player: { id: Number.NaN, name: player.name, number: player.shirtNumber, pos: player.position, grid: player.gridRow && player.gridColumn ? `${player.gridRow}:${player.gridColumn}` : null }
+        player: { name: player.name, number: player.shirtNumber, pos: player.position, grid: player.gridRow && player.gridColumn ? `${player.gridRow}:${player.gridColumn}` : null }
       })),
       substitutes: lineup.substitutes.map((player) => ({
         player: { id: Number.NaN, name: player.name, number: player.number, pos: player.position }
