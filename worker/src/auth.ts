@@ -573,7 +573,9 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       analysis,
       diagnostics: { searchFailures: failures, aiAvailable: Boolean(env.AI?.run), aiAnalyzed: Boolean(analysis) },
       note: uniqueResults.length
-        ? "Les résultats publics indexés ont été analysés par l'IA. Les joueurs proposés doivent être vérifiés dans les publications originales. Les photos et publications Facebook non indexées ou protégées ne sont pas accessibles par cette recherche."
+        ? (analysis
+          ? "Les résultats publics indexés ont été analysés par l'IA. Les joueurs proposés doivent être vérifiés dans les publications originales. Les photos et publications Facebook non indexées ou protégées ne sont pas accessibles par cette recherche."
+          : "Des sources publiques ont été trouvées, mais l'analyse IA n'a pas abouti. Consulte les sources originales. Les publications Facebook non indexées ou protégées ne sont pas accessibles.")
         : "Aucune source publique indexée trouvée pour cette rencontre. Les pages Facebook non indexées ou protégées ne sont pas accessibles par cette recherche."
     }, 200, origin);
   }
