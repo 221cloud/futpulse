@@ -1587,7 +1587,7 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
     const starters = lineup.startXI ?? [];
     const validGrid = starters.map((player) => {
       const parts = player.player?.grid?.split(":").map(Number) ?? [];
-      return { player, row: parts[0], col: parts[1], valid: parts.length === 2 && parts.every((value) => Number.isFinite(value) && value > 0) };
+      return { player, row: parts[0], col: parts[1], valid: parts.length === 2 && parts.every((value) => Number.isInteger(value) && value >= 1 && value <= 7) };
     });
     const current = validGrid.find((item) => item.player === entry);
     let rowIndex = 0;
@@ -1597,23 +1597,68 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
 
     if (current?.valid) {
       const rows = [...new Set(validGrid.filter((item) => item.valid).map((item) => item.row))].sort((a, b) => (a ?? 0) - (b ?? 0));
-      const row = rows.indexOf(current.row);
       const sameRow = validGrid.filter((item) => item.valid && item.row === current.row).sort((a, b) => (a.col ?? 0) - (b.col ?? 0));
-      rowIndex = Math.max(0, row);
+      rowIndex = Math.max(0, rows.indexOf(current.row));
       rowCount = Math.max(1, rows.length);
       colIndex = sameRow.findIndex((item) => item.player === entry);
       playersInRow = sameRow.length;
     } else {
-      const pos = (entry.player?.pos ?? "").toUpperCase();
-      const role = pos === "G" ? 0 : pos === "D" ? 1 : pos === "M" ? 2 : 3;
-      const rolePlayers = starters.filter((player) => (player.player?.pos ?? "").toUpperCase() === pos);
-      rowIndex = role;
-      rowCount = 4;
-      colIndex = rolePlayers.indexOf(entry);
-      playersInRow = rolePlayers.length;
+      const formationRows = (lineup.formation ?? "").split("-").map((part) => Number(part.trim()));
+      const hasValidFormation = formationRows.length >= 2 && formationRows.every((count) => Number.isInteger(count) && count > 0) && formationRows.reduce((sum, count) => sum + count, 1) === starters.length;
+      const position = (entry.player?.pos ?? "").trim().toUpperCase();
+      const roleIndex = /^(G|GK|GB|GOALKEEPER|GARDIEN)$/.test(position) ? 0
+        : /^(D|DF|DEF|DEFENDER|DÉFENSEUR)$/.test(position) ? 1
+        : /^(M|MF|MID|MIDFIELDER|MILIEU)$/.test(position) ? 2
+        : /^(F|FW|ATT|FORWARD|ATTAQUANT)$/.test(position) ? 3 : -1;
+      const rolePlayers = roleIndex >= 0
+        ? starters.filter((player) => {
+          const value = (player.player?.pos ?? "").trim().toUpperCase();
+          const playerRole = /^(G|GK|GB|GOALKEEPER|GARDIEN)$/.test(value) ? 0
+            : /^(D|DF|DEF|DEFENDER|DÉFENSEUR)$/.test(value) ? 1
+            : /^(M|MF|MID|MIDFIELDER|MILIEU)$/.test(value) ? 2
+            : /^(F|FW|ATT|FORWARD|ATTAQUANT)$/.test(value) ? 3 : -1;
+          return playerRole === roleIndex;
+        }) : [];
+      const roleCountsMatch = roleIndex >= 0 && (roleIndex === 0
+        ? rolePlayers.length === 1
+        : rolePlayers.length === (hasValidFormation ? formationRows[roleIndex - 1] ?? 0 : rolePlayers.length));
+      if (roleCountsMatch) {
+        rowIndex = roleIndex;
+        rowCount = 4;
+        colIndex = rolePlayers.indexOf(entry);
+        playersInRow = rolePlayers.length;
+      } else if (hasValidFormation) {
+        const playerIndex = starters.indexOf(entry);
+        let offset = 0;
+        rowIndex = 0;
+        for (let row = 0; row < formationRows.length; row += 1) {
+          const count = row === 0 ? 1 : formationRows[row - 1];
+          if (playerIndex < offset + count) {
+            rowIndex = row;
+            colIndex = playerIndex - offset;
+            playersInRow = count;
+            break;
+          }
+          offset += count;
+        }
+        rowCount = formationRows.length + 1;
+      } else {
+        const role = roleIndex >= 0 ? roleIndex : 3;
+        const group = starters.filter((player) => {
+          const value = (player.player?.pos ?? "").trim().toUpperCase();
+          const playerRole = /^(G|GK|GB|GOALKEEPER|GARDIEN)$/.test(value) ? 0
+            : /^(D|DF|DEF|DEFENDER|DÉFENSEUR)$/.test(value) ? 1
+            : /^(M|MF|MID|MIDFIELDER|MILIEU)$/.test(value) ? 2 : 3;
+          return playerRole === role;
+        });
+        rowIndex = role;
+        rowCount = 4;
+        colIndex = Math.max(0, group.indexOf(entry));
+        playersInRow = Math.max(1, group.length);
+      }
     }
 
-    const depth = 8 + ((rowIndex + 0.5) / rowCount) * 42;
+    const depth = 7 + ((rowIndex + 0.5) / rowCount) * 44;
     const top = teamIndex === 0 ? 100 - depth : depth;
     const left = ((colIndex + 0.5) / Math.max(1, playersInRow)) * 100;
     return { top: `${top}%`, left: `${left}%` };
