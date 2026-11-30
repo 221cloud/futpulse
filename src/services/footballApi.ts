@@ -60,7 +60,7 @@ export async function getManualFixtureEvents(fixtureId: string): Promise<MatchDe
         player: { name: player.name, number: player.shirtNumber, pos: player.position, grid: player.gridRow && player.gridColumn ? `${player.gridRow}:${player.gridColumn}` : null }
       })),
       substitutes: lineup.substitutes.map((player) => ({
-        player: { id: Number.NaN, name: player.name, number: player.number, pos: player.position }
+        player: { name: player.name, number: player.shirtNumber, pos: player.position }
       }))
     }));
     payload.data.lineups = lineups;
