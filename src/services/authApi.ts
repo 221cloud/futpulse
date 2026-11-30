@@ -321,7 +321,7 @@ export async function searchAdminLineupSources(input: {
   awayTeam: string;
   matchDate: string;
 }): Promise<{ results: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string }> {
-  return request("admin/lineup-research", input);
+  return request<{ results: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string }>("admin/lineup-research", input);
 }
 
 export async function saveAdminManualFixtureLineup(input: {
