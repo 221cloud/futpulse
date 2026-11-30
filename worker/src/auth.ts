@@ -505,9 +505,9 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       });
       if (!response.ok) return reply({ error: "lineup_search_unavailable", providerStatus: response.status }, 502, origin);
       const xml = await response.text();
-      const items = [...xml.matchAll(/<item(?:\\s[^>]*)?>([\\s\\S]*?)<\\/item>/gi)].slice(0, 12).map((match) => {
+      const items = [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].slice(0, 12).map((match) => {
         const item = match[1];
-        const sourceMatch = item.match(/<source(?:\\s[^>]*)?>([\\s\\S]*?)<\\/source>/i);
+        const sourceMatch = item.match(/<source(?:\s[^>]*)?>([\s\S]*?)<\/source>/i);
         return {
           title: readTag(item, "title"),
           url: readTag(item, "link"),
