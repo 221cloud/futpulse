@@ -7,8 +7,8 @@ import type { FootballFixture } from "./types/football";
 import { getNewsArticles } from "./services/newsApi";
 import type { NewsArticle } from "./services/newsApi";
 import { parseLineupSource } from "./services/lineupAssistant";
-import { getCurrentUser, loginAccount, logoutAccount, registerAccount, requestPasswordReset, resetAccountPassword, updateAccountProfile, getPublicProfile, getUserPosts, getCommunityMembers, getPublicCommunityPosts, followUser, unfollowUser, getCommunityFeed, getMyPosts, createCommunityPost, likeCommunityPost, unlikeCommunityPost, getCommunityPostComments, createCommunityComment, deleteCommunityComment, getNotifications, markNotificationRead, markAllNotificationsRead, getMyStats, getAdminStatus, bootstrapAdmin, getAdminStats, reportCommunityPost, getAdminReports, reviewAdminReport, getAdminManualFixtures, createAdminManualFixture, updateAdminManualFixture, getAdminManualFixtureEvents, createAdminManualFixtureEvent, updateAdminManualFixtureEvent, deleteAdminManualFixtureEvent, getAdminManualFixtureLineups, saveAdminManualFixtureLineup } from "./services/authApi";
-import type { FutPulsePublicProfile, FutPulseUser, FutPulsePost, FutPulseCommunityMember, FutPulsePostCategory, FutPulseComment, FutPulseNotification, FutPulseReportReason, FutPulseModerationReport, FutPulseManualFixture, ManualFixtureStatus, ManualFixtureEventType, FutPulseManualFixtureEvent } from "./services/authApi";
+import { getCurrentUser, loginAccount, logoutAccount, registerAccount, requestPasswordReset, resetAccountPassword, updateAccountProfile, getPublicProfile, getUserPosts, getCommunityMembers, getPublicCommunityPosts, followUser, unfollowUser, getCommunityFeed, getMyPosts, createCommunityPost, likeCommunityPost, unlikeCommunityPost, getCommunityPostComments, createCommunityComment, deleteCommunityComment, getNotifications, markNotificationRead, markAllNotificationsRead, getMyStats, getAdminStatus, bootstrapAdmin, getAdminStats, reportCommunityPost, getAdminReports, reviewAdminReport, getAdminManualFixtures, createAdminManualFixture, updateAdminManualFixture, getAdminManualFixtureEvents, createAdminManualFixtureEvent, updateAdminManualFixtureEvent, deleteAdminManualFixtureEvent, getAdminManualFixtureLineups, saveAdminManualFixtureLineup, searchAdminLineupSources } from "./services/authApi";
+import type { FutPulsePublicProfile, FutPulseUser, FutPulsePost, FutPulseCommunityMember, FutPulsePostCategory, FutPulseComment, FutPulseNotification, FutPulseReportReason, FutPulseModerationReport, FutPulseManualFixture, ManualFixtureStatus, ManualFixtureEventType, FutPulseManualFixtureEvent, FutPulseLineupResearchResult } from "./services/authApi";
 
 type Language = "FR" | "EN";
 type Tab = "home" | "matches" | "news" | "featured" | "community" | "favorites" | "profile";
@@ -569,10 +569,40 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
   const [busySide, setBusySide] = useState<"home" | "away" | "">("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [researchDate, setResearchDate] = useState(fixture.kickoffAt.slice(0, 10));
+  const [researchLoading, setResearchLoading] = useState(false);
+  const [researchResults, setResearchResults] = useState<FutPulseLineupResearchResult[]>([]);
+  const [researchNote, setResearchNote] = useState("");
   const [assistantSide, setAssistantSide] = useState<"home" | "away">("home");
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceText, setSourceText] = useState("");
   const [assistantResult, setAssistantResult] = useState<ReturnType<typeof parseLineupSource> | null>(null);
+
+  const searchSources = async () => {
+    if (!researchDate) {
+      setError(fr ? "Indique la date du match." : "Enter the match date.");
+      return;
+    }
+    setResearchLoading(true);
+    setError("");
+    setResearchResults([]);
+    setResearchNote("");
+    try {
+      const result = await searchAdminLineupSources({
+        homeTeam: fixture.homeTeamName,
+        awayTeam: fixture.awayTeamName,
+        matchDate: researchDate
+      });
+      setResearchResults(result.results);
+      setResearchNote(result.note);
+      if (result.results.length === 0) setMessage(fr ? "Aucune source indexée trouvée pour ce match et cette date." : "No indexed sources found for this match and date.");
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "";
+      setError(reason === "admin_required" ? (fr ? "Accès administrateur requis." : "Administrator access required.") : (fr ? "La recherche de sources a échoué. Réessaie plus tard." : "Source search failed. Try again later."));
+    } finally {
+      setResearchLoading(false);
+    }
+  };
 
   const analyzeSource = () => {
     if (!sourceText.trim()) {
@@ -659,12 +689,31 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
     <h4>{fr ? "Compositions des équipes" : "Team lineups"}</h4>
     <p className="account-hint">{fr ? "Choisis la formation, puis le poste exact de chaque titulaire. Le placement sur le terrain sera automatique : gardien, défense, milieu et attaque, avec distinction gauche/droite." : "Choose the formation, then each starter’s exact position. Pitch placement is automatic, distinguishing left and right."}</p>
     <div className="lineup-assistant">
-      <div className="lineup-assistant-heading"><strong>FutPulse Assistant</strong><span>{fr ? "EXTRACTION GRATUITE" : "FREE EXTRACTION"}</span></div>
-      <p>{fr ? "Colle le texte d’une publication publique ou une liste de joueurs. L’assistant repère les noms, numéros, postes et remplaçants quand ils sont indiqués. Le lien sert de référence : son contenu doit être collé ici, car Facebook et certains sites bloquent la lecture automatique." : "Paste the text of a public post or a player list. The assistant detects names, numbers, positions and substitutes when stated. The link is a reference: paste its content here because Facebook and some sites block automatic reading."}</p>
+      <div className="lineup-assistant-heading"><strong>FutPulse Assistant</strong><span>{fr ? "RECHERCHE AUTOMATIQUE" : "AUTOMATIC SEARCH"}</span></div>
+      <p>{fr ? "L’assistant recherche les publications et articles publics indexés à partir des deux équipes et de la date du match. Les sources trouvées restent à vérifier avant de saisir ou d’enregistrer les joueurs." : "The assistant searches indexed public posts and articles using both teams and the match date. Verify sources before entering or saving players."}</p>
+      <div className="lineup-assistant-search-meta">
+        <span><strong>{fixture.homeTeamName}</strong> — <strong>{fixture.awayTeamName}</strong></span>
+        <label>{fr ? "Date du match" : "Match date"}<input type="date" value={researchDate} onChange={(event) => setResearchDate(event.target.value)} /></label>
+      </div>
+      <button type="button" className="account-submit" onClick={() => void searchSources()} disabled={researchLoading}>
+        {researchLoading ? (fr ? "Recherche en cours…" : "Searching…") : (fr ? "Rechercher les informations" : "Search for information")}
+      </button>
+      {researchResults.length > 0 && <div className="lineup-assistant-result">
+        <div className="lineup-assistant-result-head"><strong>{fr ? "Sources trouvées" : "Sources found"}</strong><span>{researchResults.length}</span></div>
+        <ul>{researchResults.map((item, index) => <li key={item.url + index}>
+          <strong>{item.title}</strong>
+          <small>{item.source || "Source non précisée"}{item.publishedAt ? " · " + item.publishedAt : ""}</small>
+          {item.snippet && <p>{item.snippet}</p>}
+          <a href={item.url} target="_blank" rel="noreferrer">{fr ? "Consulter la source ↗" : "Open source ↗"}</a>
+        </li>)}</ul>
+      </div>}
+      {researchNote && <p className="lineup-assistant-note">{researchNote}</p>}
+      <div className="lineup-assistant-divider" />
+      <p>{fr ? "Si tu récupères le texte d’une publication ou d’un article, tu peux aussi le coller ci-dessous : l’assistant en extraira les noms, numéros et postes lorsqu’ils sont clairement indiqués." : "If you obtain the text of a post or article, you can also paste it below: the assistant will extract names, shirt numbers and positions when clearly stated."}</p>
       <label>{fr ? "Équipe concernée" : "Team"}<select value={assistantSide} onChange={(event) => setAssistantSide(event.target.value as "home" | "away")}><option value="home">{fixture.homeTeamName}</option><option value="away">{fixture.awayTeamName}</option></select></label>
-      <label>{fr ? "Lien public de la source (facultatif)" : "Public source link (optional)"}<input type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://facebook.com/…" /></label>
-      <label>{fr ? "Texte de la publication ou de la composition" : "Post or lineup text"}<textarea rows={6} value={sourceText} onChange={(event) => setSourceText(event.target.value)} placeholder={fr ? "Colle une liste : joueurs, numéros et postes, un par ligne." : "Paste a list: players, shirt numbers and positions, one per line."} /></label>
-      <button type="button" className="account-submit" onClick={analyzeSource}>{fr ? "Analyser la publication" : "Analyze post"}</button>
+      <label>{fr ? "Lien public de la source (facultatif)" : "Public source link (optional)"}<input type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://…" /></label>
+      <label>{fr ? "Texte de la publication ou de la composition" : "Post or lineup text"}<textarea rows={5} value={sourceText} onChange={(event) => setSourceText(event.target.value)} placeholder={fr ? "Colle ici le texte trouvé…" : "Paste the source text here…"} /></label>
+      <button type="button" className="account-secondary" onClick={analyzeSource}>{fr ? "Analyser le texte" : "Analyze text"}</button>
       {assistantResult && <div className="lineup-assistant-result">
         <div className="lineup-assistant-result-head"><strong>{fr ? "Proposition détectée" : "Detected suggestions"}</strong><span>{assistantResult.players.length} {fr ? "joueur(s)" : "player(s)"}</span></div>
         {assistantResult.formation && <p>{fr ? "Formation détectée :" : "Detected formation:"} <strong>{assistantResult.formation}</strong></p>}
