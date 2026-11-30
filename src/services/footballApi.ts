@@ -40,5 +40,31 @@ export async function getManualFixtureEvents(fixtureId: string): Promise<MatchDe
   });
   const payload = await response.json().catch(() => ({})) as { data?: MatchDetailsData; error?: string };
   if (!response.ok || !payload.data) throw new FootballApiError(payload.error ?? "Impossible de récupérer les événements du match.", response.status);
+  const lineupResponse = await fetch(`${API_BASE_URL}/api/v1/auth/public/manual-fixtures/lineups?fixtureId=${encodeURIComponent(fixtureId)}`, {
+    headers: { Accept: "application/json" }
+  });
+  if (lineupResponse.ok) {
+    const lineupPayload = await lineupResponse.json() as {
+      lineups?: Array<{
+        team: { name: string };
+        formation: string;
+        starters: Array<{ id: string; name: string; number: number | null; position: string; gridRow: number | null; gridColumn: number | null }>;
+        substitutes: Array<{ id: string; name: string; number: number | null; position: string }>;
+      }>;
+      availability?: { lineups: boolean };
+    };
+    const lineups = (lineupPayload.lineups ?? []).map((lineup) => ({
+      team: lineup.team,
+      formation: lineup.formation,
+      startXI: lineup.starters.map((player) => ({
+        player: { id: Number.NaN, name: player.name, number: player.number, pos: player.position, grid: player.gridRow && player.gridColumn ? `${player.gridRow}:${player.gridColumn}` : null }
+      })),
+      substitutes: lineup.substitutes.map((player) => ({
+        player: { id: Number.NaN, name: player.name, number: player.number, pos: player.position }
+      }))
+    }));
+    payload.data.lineups = lineups;
+    payload.data.availability.lineups = Boolean(lineupPayload.availability?.lineups);
+  }
   return payload.data;
 }
