@@ -631,6 +631,36 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
     setMessage(fr ? "Les propositions ont été transférées. Vérifie chaque joueur et chaque poste avant l’enregistrement." : "Suggestions transferred. Check every player and position before saving.");
   };
 
+  const applyResearchAnalysis = () => {
+    if (!researchAnalysis?.players.length) return;
+    const knownPlayers = researchAnalysis.players.filter((player) =>
+      (player.teamSide === "home" || player.teamSide === "away") &&
+      (player.role === "starter" || player.role === "substitute")
+    );
+    if (!knownPlayers.length) {
+      setMessage(fr ? "Aucun joueur avec une équipe et un rôle suffisamment clairs à transférer." : "No players with a sufficiently clear team and role to transfer.");
+      return;
+    }
+    setDrafts((current) => {
+      const next = { ...current };
+      for (const side of ["home", "away"] as const) {
+        const sidePlayers = knownPlayers.filter((player) => player.teamSide === side);
+        if (!sidePlayers.length) continue;
+        next[side] = {
+          formation: researchAnalysis.formation || current[side].formation,
+          players: sidePlayers.map((player) => ({
+            name: player.name,
+            shirtNumber: player.shirtNumber == null ? "" : String(player.shirtNumber),
+            position: positionOptions.some(([value]) => value === player.position) ? player.position : "",
+            role: player.role === "substitute" ? "substitute" : "starter"
+          }))
+        };
+      }
+      return next;
+    });
+    setMessage(fr ? "Les joueurs détectés ont été transférés dans les compositions. Vérifie les noms, équipes, numéros et postes avant d'enregistrer." : "Detected players were transferred to the lineups. Verify names, teams, numbers and positions before saving.");
+  };
+
   useEffect(() => {
     let cancelled = false;
     getAdminManualFixtureLineups(fixture.id).then((lineups) => {
@@ -712,6 +742,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
           {player.sourceUrl && <a href={player.sourceUrl} target="_blank" rel="noreferrer">{fr ? "Vérifier la preuve ↗" : "Verify evidence ↗"}</a>}
         </li>)}</ul> : <p className="lineup-assistant-note">{fr ? "Aucun joueur n'a pu être identifié avec suffisamment d'éléments dans les extraits trouvés. Consulte les sources originales." : "No player could be identified reliably from the available excerpts. Open the original sources."}</p>}
         {researchAnalysis.warnings.map((warning, index) => <p className="lineup-assistant-note" key={index}>{warning}</p>)}
+        <button type="button" className="account-secondary" disabled={!researchAnalysis.players.some((player) => (player.teamSide === "home" || player.teamSide === "away") && (player.role === "starter" || player.role === "substitute"))} onClick={applyResearchAnalysis}>{fr ? "Transférer les joueurs détectés vers les compositions" : "Transfer detected players to lineups"}</button>
       </div>}
       {researchResults.length > 0 && <div className="lineup-assistant-result">
         <div className="lineup-assistant-result-head"><strong>{fr ? "Sources trouvées" : "Sources found"}</strong><span>{researchResults.length}</span></div>
