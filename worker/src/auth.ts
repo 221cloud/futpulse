@@ -208,7 +208,7 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     const lineups = (["home", "away"] as const).map((teamSide) => {
       const rows = (result.results ?? []).filter((row) => row.teamSide === teamSide);
       const players = rows.filter((row) => row.id && row.playerName && row.playerRole).map((row) => ({
-        id: row.id, name: row.playerName, number: row.shirtNumber, position: row.position,
+        id: row.id, name: row.playerName, shirtNumber: row.shirtNumber, position: row.position,
         role: row.playerRole, displayOrder: row.displayOrder, gridRow: row.gridRow, gridColumn: row.gridColumn
       }));
       return {
