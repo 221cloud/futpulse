@@ -493,6 +493,7 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       return match ? decodeXml(match[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()) : "";
     };
     const nextDate = new Date(Date.parse(matchDate + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
+    const normalizeSearchText = (value: string) => value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
     const terms = '(football OR foot OR soccer OR "Ligue 1 Sénégal" OR "championnat du Sénégal" OR composition OR "onze de départ" OR lineup OR titulaires OR "feuille de match" OR "onze entrant" OR joueurs OR effectif)';
     const countryContext = '("Sénégal" OR Senegal OR Dakar OR Mbour)';
     const clubAliases = (name: string): string[] => {
@@ -570,7 +571,6 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       ...bingQueries.map((entry, index) => searchFeed(entry, "bing_web", index))
     ]);
     const uniqueResults = [...new Map(collected.map((item) => [item.url, item])).values()].slice(0, 40);
-    const normalizeSearchText = (value: string) => value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
     const footballContext = /\\b(football|foot|soccer|ligue 1|championnat|match|joueur|joueurs|composition|titulaire|entraineur|club|but|gardien)\\b/i;
     const homeAnchors = homeNames.map(normalizeSearchText);
     const awayAnchors = awayNames.map(normalizeSearchText);
