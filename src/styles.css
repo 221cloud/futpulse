@@ -635,3 +635,16 @@
   .resume-event-team{grid-column:3;grid-row:auto;max-width:none;margin-top:-2px;text-align:left;font-size:8px}
   .resume-timeline:before{left:46px}
 }
+
+
+/* Éditeur des compositions manuelles */
+.admin-lineup-editor{display:grid;gap:18px;margin-top:14px}
+.admin-lineup-player{display:grid;grid-template-columns:minmax(150px,2fr) repeat(3,minmax(85px,1fr));gap:9px;align-items:end;padding:12px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:10px;background:rgba(255,255,255,.025)}
+.admin-lineup-player label{min-width:0}
+.admin-lineup-player input,.admin-lineup-player select{width:100%;min-width:0;box-sizing:border-box}
+.admin-lineup-player button{grid-column:1/-1;justify-self:start}
+@media(max-width:640px){
+  .admin-lineup-player{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .admin-lineup-player label:first-child{grid-column:1/-1}
+  .admin-lineup-player button{grid-column:1/-1}
+}
