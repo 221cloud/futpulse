@@ -647,7 +647,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
         const sidePlayers = knownPlayers.filter((player) => player.teamSide === side);
         if (!sidePlayers.length) continue;
         next[side] = {
-          formation: researchAnalysis.formation || current[side].formation,
+          formation: current[side].formation,
           players: sidePlayers.map((player) => ({
             name: player.name,
             shirtNumber: player.shirtNumber == null ? "" : String(player.shirtNumber),
