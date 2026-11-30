@@ -12,24 +12,24 @@ export type LineupAssistantResult = {
 };
 
 const POSITION_ALIASES: Record<string, string> = {
-  GB: "GB", GK: "GB", GARDIEN: "GB",
-  DG: "DG", LB: "DG",
-  DCG: "DCG", LCB: "DCG",
-  DCD: "DCD", RCB: "DCD",
-  DD: "DD", RB: "DD",
-  MDC: "MDC", CDM: "MDC",
-  MCG: "MCG", LCM: "MCG",
-  MCD: "MCD", RCM: "MCD",
-  MG: "MG", LM: "MG",
-  MD: "MD", RM: "MD",
-  MOC: "MOC", CAM: "MOC",
-  AG: "AG", LW: "AG",
-  BU: "BU", ST: "BU", ATT: "BU",
-  AD: "AD", RW: "AD",
-  SA: "SA", SS: "SA"
+  GB: "GB", GK: "GB", GARDIEN: "GB", GOALKEEPER: "GB",
+  DG: "DG", LB: "DG", "DÉFENSEUR GAUCHE": "DG", "ARRIÈRE GAUCHE": "DG", "LEFT BACK": "DG",
+  DCG: "DCG", LCB: "DCG", "DÉFENSEUR CENTRAL GAUCHE": "DCG", "LEFT CENTRE BACK": "DCG",
+  DCD: "DCD", RCB: "DCD", "DÉFENSEUR CENTRAL DROIT": "DCD", "RIGHT CENTRE BACK": "DCD",
+  DD: "DD", RB: "DD", "DÉFENSEUR DROIT": "DD", "ARRIÈRE DROIT": "DD", "RIGHT BACK": "DD",
+  MDC: "MDC", CDM: "MDC", "MILIEU DÉFENSIF": "MDC", "DEFENSIVE MIDFIELDER": "MDC",
+  MCG: "MCG", LCM: "MCG", "MILIEU CENTRAL GAUCHE": "MCG", "LEFT CENTRAL MIDFIELDER": "MCG",
+  MCD: "MCD", RCM: "MCD", "MILIEU CENTRAL DROIT": "MCD", "RIGHT CENTRAL MIDFIELDER": "MCD",
+  MG: "MG", LM: "MG", "MILIEU GAUCHE": "MG", "LEFT MIDFIELDER": "MG",
+  MD: "MD", RM: "MD", "MILIEU DROIT": "MD", "RIGHT MIDFIELDER": "MD",
+  MOC: "MOC", CAM: "MOC", "MILIEU OFFENSIF": "MOC", "ATTACKING MIDFIELDER": "MOC",
+  AG: "AG", LW: "AG", "AILIER GAUCHE": "AG", "LEFT WINGER": "AG",
+  BU: "BU", ST: "BU", ATT: "BU", "AVANT-CENTRE": "BU", ATTAQUANT: "BU", STRIKER: "BU",
+  AD: "AD", RW: "AD", "AILIER DROIT": "AD", "RIGHT WINGER": "AD",
+  SA: "SA", SS: "SA", "SECOND ATTAQUANT": "SA", "SECOND STRIKER": "SA"
 };
 
-const POSITION_PATTERN = /\b(DCG|DCD|MDC|MCG|MCD|MOC|GB|GK|DG|DD|LB|LCB|RCB|RB|CDM|LCM|RCM|MG|MD|LM|RM|CAM|AG|LW|BU|ST|ATT|AD|RW|SA|SS)\b/i;
+const POSITION_PATTERN = /\b(DÉFENSEUR CENTRAL GAUCHE|DÉFENSEUR CENTRAL DROIT|MILIEU CENTRAL GAUCHE|MILIEU CENTRAL DROIT|DÉFENSEUR GAUCHE|DÉFENSEUR DROIT|ARRIÈRE GAUCHE|ARRIÈRE DROIT|MILIEU DÉFENSIF|MILIEU OFFENSIF|MILIEU GAUCHE|MILIEU DROIT|AVANT-CENTRE|SECOND ATTAQUANT|LEFT CENTRAL MIDFIELDER|RIGHT CENTRAL MIDFIELDER|DEFENSIVE MIDFIELDER|ATTACKING MIDFIELDER|LEFT CENTRE BACK|RIGHT CENTRE BACK|LEFT MIDFIELDER|RIGHT MIDFIELDER|LEFT WINGER|RIGHT WINGER|GOALKEEPER|LEFT BACK|RIGHT BACK|GARDIEN|ATTAQUANT|STRIKER|DCG|DCD|MDC|MCG|MCD|MOC|GB|GK|DG|DD|LB|LCB|RCB|RB|CDM|LCM|RCM|MG|MD|LM|RM|CAM|AG|LW|BU|ST|ATT|AD|RW|SA|SS)\b/i;
 
 function cleanName(value: string): string {
   return value
@@ -51,6 +51,9 @@ export function parseLineupSource(text: string): LineupAssistantResult {
     const line = rawLine.replace(/^[-*•]\s*/, "").trim();
     if (!line) continue;
 
+    const formationMatch = line.match(/\b(\d{1,2}(?:-\d{1,2}){2,3})\b/);
+    if (formationMatch && !formation) formation = formationMatch[1];
+
     if (/\b(remplaçants?|remplacants?|substitutes?|bench|sur le banc|banc)\b/i.test(line)) {
       currentRole = "substitute";
       continue;
@@ -59,9 +62,6 @@ export function parseLineupSource(text: string): LineupAssistantResult {
       currentRole = "starter";
       continue;
     }
-
-    const formationMatch = line.match(/\b(\d{1,2}(?:-\d{1,2}){2,3})\b/);
-    if (formationMatch && !formation) formation = formationMatch[1];
 
     let candidate = line;
     let shirtNumber = "";
