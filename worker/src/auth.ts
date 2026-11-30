@@ -506,6 +506,8 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     ];
     const collected: Array<{ title: string; url: string; publishedAt: string; source: string; snippet: string; searchType: string }> = [];
     const failures: string[] = [];
+    let googleNewsResultCount = 0;
+    let bingResultCount = 0;
     const searchFeed = async (entry: { query: string; searchType: string; source: string }, provider: "google_news" | "bing_web", index: number) => {
       const feedUrl = provider === "google_news"
         ? new URL("https://news.google.com/rss/search")
@@ -538,6 +540,8 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
             searchType: entry.searchType
           };
         }).filter((item) => item.title && /^https:\/\//i.test(item.url));
+        if (provider === "google_news") googleNewsResultCount += items.length;
+        else bingResultCount += items.length;
         collected.push(...items);
       } catch {
         failures.push(provider + "_search_" + (index + 1) + "_unavailable");
@@ -590,7 +594,7 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       searchedAt: new Date().toISOString(),
       results: uniqueResults,
       analysis,
-      diagnostics: { searchFailures: failures, aiAvailable: Boolean(env.AI?.run), aiAnalyzed: Boolean(analysis), googleNewsResults: uniqueResults.filter((item) => item.source.includes("Google News")).length, bingResults: uniqueResults.filter((item) => item.source.includes("Bing")).length },
+      diagnostics: { searchFailures: failures, aiAvailable: Boolean(env.AI?.run), aiAnalyzed: Boolean(analysis), googleNewsResults: googleNewsResultCount, bingResults: bingResultCount },
       note: uniqueResults.length
         ? (analysis
           ? "Les résultats de Google News et de la recherche Web Bing ont été analysés par l'IA. Les joueurs proposés doivent être vérifiés dans les publications originales. Les publications Facebook non indexées ou protégées peuvent rester introuvables."
