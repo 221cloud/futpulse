@@ -1441,6 +1441,11 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
   const lineups = details?.lineups ?? [];
   const stats = details?.statistics ?? [];
   const events = details?.events ?? [];
+  const sortedEvents = [...events].sort((a, b) => {
+    const minuteA = a.time?.elapsed ?? Number.MAX_SAFE_INTEGER;
+    const minuteB = b.time?.elapsed ?? Number.MAX_SAFE_INTEGER;
+    return minuteA - minuteB || (a.time?.extra ?? 0) - (b.time?.extra ?? 0);
+  });
   const statisticTypes = [...new Set(stats.flatMap((team) => (team.statistics ?? []).map((item) => item.type ?? "")))].filter(Boolean);
   const formatValue = (value: string | number | null | undefined) => value == null ? "—" : String(value);
   const numberValue = (value: string | number | null | undefined) => {
@@ -1450,13 +1455,30 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
   };
   const eventMinute = (event: MatchDetailsData["events"][number]) =>
     event.time?.elapsed == null ? "—" : `${event.time.elapsed}${event.time.extra ? "+" + event.time.extra : ""}'`;
+  const eventKind = (event: MatchDetailsData["events"][number]) => {
+    const value = `${event.detail ?? ""} ${event.type ?? ""}`.toLowerCase();
+    if (value.includes("contre son camp") || value.includes("own goal")) return "own-goal";
+    if (value.includes("penalty manqué") || value.includes("penalty missed")) return "penalty-missed";
+    if (value.includes("penalty")) return "penalty";
+    if (value.includes("yellow") || value.includes("carton jaune")) return "yellow-card";
+    if (value.includes("red") || value.includes("carton rouge")) return "red-card";
+    if (value.includes("subst") || value.includes("remplacement")) return "substitution";
+    if (value.includes("var") || value.includes("arbitrage vidéo")) return "var";
+    if (value.includes("goal") || value.includes("but")) return "goal";
+    return "other";
+  };
+  const eventTag = (event: MatchDetailsData["events"][number]) => ({
+    "own-goal": "CSC", "penalty-missed": "PEN. MANQUÉ", penalty: "PEN.", goal: "BUT",
+    "yellow-card": "JAUNE", "red-card": "ROUGE", substitution: "CHANGEMENT", var: "VAR", other: "INFO"
+  }[eventKind(event)]);
   const eventIcon = (event: MatchDetailsData["events"][number]) => {
-    const type = `${event.type ?? ""} ${event.detail ?? ""}`.toLowerCase();
-    if (type.includes("goal")) return "⚽";
-    if (type.includes("yellow")) return "🟨";
-    if (type.includes("red")) return "🟥";
-    if (type.includes("subst")) return "🔁";
-    if (type.includes("var")) return "▣";
+    const kind = eventKind(event);
+    if (kind === "goal" || kind === "own-goal" || kind === "penalty") return "⚽";
+    if (kind === "penalty-missed") return "✕";
+    if (kind === "yellow-card") return "🟨";
+    if (kind === "red-card") return "🟥";
+    if (kind === "substitution") return "🔁";
+    if (kind === "var") return "▣";
     return "•";
   };
   const getPlayerPosition = (
@@ -1534,11 +1556,11 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
           <div className="resume-section-title"><h3>Temps forts</h3><span>{events.length} événement(s)</span></div>
           {!details.availability.events || events.length === 0
             ? <p className="detail-empty">Aucun temps fort disponible pour cette rencontre.</p>
-            : <div className="resume-timeline">{events.map((event, index) => {
+            : <div className="resume-timeline">{sortedEvents.map((event, index) => {
               const isHome = (event.team?.name ?? "") === homeTeamName;
-              return <div className={isHome ? "resume-event home-event" : "resume-event away-event"} key={index}>
+              return <div className={`resume-event ${isHome ? "home-event" : "away-event"} event-${eventKind(event)}`} key={index}>
                 <time>{eventMinute(event)}</time><span className="resume-event-icon">{eventIcon(event)}</span>
-                <div className="resume-event-copy"><strong>{event.player?.name ?? event.detail ?? event.type ?? "Événement"}</strong><small>{event.detail && event.player?.name ? event.detail : event.type ?? ""}{event.assist?.name ? ` · Passe décisive : ${event.assist.name}` : ""}</small></div>
+                <div className="resume-event-copy"><strong>{event.player?.name ?? event.detail ?? event.type ?? "Événement"}</strong><small>{event.detail && event.player?.name ? event.detail : event.type ?? ""}{event.assist?.name ? ` · Passe décisive : ${event.assist.name}` : ""}</small><span className="resume-event-tag">{eventTag(event)}</span></div>
                 <span className="resume-event-team">{isHome ? match.home : match.away}</span>
               </div>;
             })}</div>}
@@ -1613,7 +1635,7 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
         {activeSection === "evenements" && <div className="detail-section">
           <div className="resume-section-title"><h3>Chronologie complète</h3><span>{events.length} événement(s)</span></div>
           {!details.availability.events || events.length === 0 ? <p className="detail-empty">Aucun événement détaillé disponible pour le moment.</p> : <div className="resume-timeline">
-            {events.map((event, index) => <div className="resume-event" key={index}><time>{eventMinute(event)}</time><span className="resume-event-icon">{eventIcon(event)}</span><div className="resume-event-copy"><strong>{event.player?.name ?? event.detail ?? event.type ?? "Événement"}</strong><small>{event.detail ?? event.type ?? ""}{event.assist?.name ? ` · Passe décisive : ${event.assist.name}` : ""}</small></div><span className="resume-event-team">{event.team?.name ?? ""}</span></div>)}
+            {sortedEvents.map((event, index) => <div className={`resume-event event-${eventKind(event)}`} key={index}><time>{eventMinute(event)}</time><span className="resume-event-icon">{eventIcon(event)}</span><div className="resume-event-copy"><strong>{event.player?.name ?? event.detail ?? event.type ?? "Événement"}</strong><small>{event.detail ?? event.type ?? ""}{event.assist?.name ? ` · Passe décisive : ${event.assist.name}` : ""}</small><span className="resume-event-tag">{eventTag(event)}</span></div><span className="resume-event-team">{event.team?.name ?? ""}</span></div>)}
           </div>}
         </div>}
         <p className="detail-attribution">Données fournies par API-Football. Certaines rubriques varient selon la couverture du match.</p>
