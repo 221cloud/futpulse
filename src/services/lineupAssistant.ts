@@ -77,11 +77,13 @@ export function parseLineupSource(text: string): LineupAssistantResult {
     if (inlineNumber) candidate = candidate.replace(inlineNumber[0], " ");
 
     const positionMatch = candidate.match(POSITION_PATTERN);
+    const hasPlayerMarker = Boolean(leadingNumber || inlineNumber || positionMatch);
     let position = "";
     if (positionMatch) {
       position = POSITION_ALIASES[positionMatch[1].toUpperCase()] ?? "";
       candidate = candidate.replace(positionMatch[0], " ");
     }
+    if (!hasPlayerMarker && candidate.split(/\s+/).length > 4) continue;
 
     candidate = candidate
       .replace(/^\s*(?:poste|position)\s*[:=]\s*/i, "")
