@@ -545,7 +545,24 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
   const fr = language === "FR";
   type DraftPlayer = { name: string; shirtNumber: string; position: string; role: "starter" | "substitute"; gridRow: string; gridColumn: string };
   type TeamDraft = { formation: string; players: DraftPlayer[] };
-  const emptyTeam = (): TeamDraft => ({ formation: "", players: [] });
+  const emptyTeam = (): TeamDraft => ({ formation: "4-3-3", players: [] });
+  const positionOptions = [
+    ["GB", fr ? "Gardien" : "Goalkeeper"],
+    ["DG", fr ? "Défenseur gauche" : "Left back"],
+    ["DCG", fr ? "Défenseur central gauche" : "Left centre-back"],
+    ["DCD", fr ? "Défenseur central droit" : "Right centre-back"],
+    ["DD", fr ? "Défenseur droit" : "Right back"],
+    ["MDC", fr ? "Milieu défensif central" : "Defensive midfielder"],
+    ["MCG", fr ? "Milieu central gauche" : "Left central midfielder"],
+    ["MCD", fr ? "Milieu central droit" : "Right central midfielder"],
+    ["MG", fr ? "Milieu gauche" : "Left midfielder"],
+    ["MD", fr ? "Milieu droit" : "Right midfielder"],
+    ["MOC", fr ? "Milieu offensif central" : "Attacking midfielder"],
+    ["AG", fr ? "Ailier gauche" : "Left winger"],
+    ["BU", fr ? "Avant-centre" : "Striker"],
+    ["AD", fr ? "Ailier droit" : "Right winger"],
+    ["SA", fr ? "Second attaquant" : "Second striker"]
+  ];
   const [drafts, setDrafts] = useState<Record<"home" | "away", TeamDraft>>({ home: emptyTeam(), away: emptyTeam() });
   const [loading, setLoading] = useState(true);
   const [busySide, setBusySide] = useState<"home" | "away" | "">("");
@@ -559,7 +576,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
       const next: Record<"home" | "away", TeamDraft> = { home: emptyTeam(), away: emptyTeam() };
       for (const lineup of lineups) {
         next[lineup.teamSide] = {
-          formation: lineup.formation,
+          formation: lineup.formation || "4-3-3",
           players: lineup.players.map((player) => ({
             name: player.name, shirtNumber: player.shirtNumber == null ? "" : String(player.shirtNumber),
             position: player.position, role: player.role,
@@ -577,6 +594,9 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
   const updateTeam = (side: "home" | "away", update: (current: TeamDraft) => TeamDraft) => {
     setDrafts((current) => ({ ...current, [side]: update(current[side]) }));
   };
+  const updatePlayer = (side: "home" | "away", index: number, patch: Partial<DraftPlayer>) => {
+    updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, ...patch } : item) }));
+  };
   const save = async (side: "home" | "away", event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const team = drafts[side];
@@ -585,13 +605,16 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
       shirtNumber: player.shirtNumber.trim() ? Number(player.shirtNumber) : null,
       position: player.position.trim(),
       role: player.role,
-      gridRow: player.gridRow.trim() ? Number(player.gridRow) : null,
-      gridColumn: player.gridColumn.trim() ? Number(player.gridColumn) : null
+      gridRow: null,
+      gridColumn: null
     }));
-    if (players.some((player) => (player.shirtNumber !== null && (!Number.isInteger(player.shirtNumber) || player.shirtNumber < 1 || player.shirtNumber > 99)) ||
-      (player.gridRow !== null && (!Number.isInteger(player.gridRow) || player.gridRow < 1 || player.gridRow > 6)) ||
-      (player.gridColumn !== null && (!Number.isInteger(player.gridColumn) || player.gridColumn < 1 || player.gridColumn > 7)))) {
-      setError(fr ? "Vérifie les numéros et les positions sur le terrain." : "Check shirt numbers and pitch positions.");
+    if (players.some((player) => player.shirtNumber !== null && (!Number.isInteger(player.shirtNumber) || player.shirtNumber < 1 || player.shirtNumber > 99))) {
+      setError(fr ? "Vérifie les numéros de maillot (1 à 99)." : "Check shirt numbers (1–99).");
+      return;
+    }
+    const starters = players.filter((player) => player.role === "starter");
+    if (starters.some((player) => !player.position)) {
+      setError(fr ? "Choisis un poste pour chaque titulaire afin de placer correctement le onze." : "Choose a position for every starter so the lineup can be placed correctly.");
       return;
     }
     setBusySide(side); setError(""); setMessage("");
@@ -607,7 +630,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
   if (loading) return <p className="community-status">{fr ? "Chargement des compositions…" : "Loading lineups…"}</p>;
   return <div className="admin-fixture-events admin-lineup-editor">
     <h4>{fr ? "Compositions des équipes" : "Team lineups"}</h4>
-    <p className="account-hint">{fr ? "Ajoute les titulaires et les remplaçants. Pour placer les titulaires sur le terrain, renseigne une ligne (1 à 6) et une colonne (1 à 7)." : "Add starters and substitutes. To position starters on the pitch, enter a row (1–6) and column (1–7)."}</p>
+    <p className="account-hint">{fr ? "Choisis la formation, puis le poste exact de chaque titulaire. Le placement sur le terrain sera automatique : gardien, défense, milieu et attaque, avec distinction gauche/droite." : "Choose the formation, then each starter’s exact position. Pitch placement is automatic, distinguishing left and right."}</p>
     {(["home", "away"] as const).map((side) => {
       const teamName = side === "home" ? fixture.homeTeamName : fixture.awayTeamName;
       const team = drafts[side];
@@ -615,14 +638,13 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
         <h4>{teamName}</h4>
         <label>{fr ? "Formation" : "Formation"}<input maxLength={20} value={team.formation} onChange={(event) => updateTeam(side, (current) => ({ ...current, formation: event.target.value }))} placeholder="4-3-3" /></label>
         {team.players.map((player, index) => <div className="admin-lineup-player" key={index}>
-          <label>{fr ? "Nom du joueur" : "Player name"}<input required value={player.name} maxLength={100} onChange={(event) => updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, name: event.target.value } : item) }))} /></label>
-          <label>{fr ? "N°" : "No."}<input type="number" min="1" max="99" value={player.shirtNumber} onChange={(event) => updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, shirtNumber: event.target.value } : item) }))} /></label>
-          <label>{fr ? "Poste" : "Position"}<input maxLength={30} value={player.position} placeholder="GB, DD, DC…" onChange={(event) => updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, position: event.target.value } : item) }))} /></label>
-          <label>{fr ? "Rôle" : "Role"}<select value={player.role} onChange={(event) => updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, role: event.target.value as DraftPlayer["role"] } : item) }))}><option value="starter">{fr ? "Titulaire" : "Starter"}</option><option value="substitute">{fr ? "Remplaçant" : "Substitute"}</option></select></label>
-          {player.role === "starter" && <>
-            <label>{fr ? "Ligne terrain" : "Pitch row"}<input type="number" min="1" max="6" value={player.gridRow} onChange={(event) => updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, gridRow: event.target.value } : item) }))} /></label>
-            <label>{fr ? "Colonne terrain" : "Pitch column"}<input type="number" min="1" max="7" value={player.gridColumn} onChange={(event) => updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, gridColumn: event.target.value } : item) }))} /></label>
-          </>}
+          <label>{fr ? "Nom du joueur" : "Player name"}<input required value={player.name} maxLength={100} onChange={(event) => updatePlayer(side, index, { name: event.target.value })} /></label>
+          <label>{fr ? "N°" : "No."}<input type="number" min="1" max="99" value={player.shirtNumber} onChange={(event) => updatePlayer(side, index, { shirtNumber: event.target.value })} /></label>
+          <label>{fr ? "Poste précis" : "Exact position"}<select value={player.position} onChange={(event) => updatePlayer(side, index, { position: event.target.value })}>
+            <option value="">{fr ? "Choisir un poste" : "Choose a position"}</option>
+            {positionOptions.map(([value, label]) => <option key={value} value={value}>{value} — {label}</option>)}
+          </select></label>
+          <label>{fr ? "Rôle" : "Role"}<select value={player.role} onChange={(event) => updatePlayer(side, index, { role: event.target.value as DraftPlayer["role"] })}><option value="starter">{fr ? "Titulaire" : "Starter"}</option><option value="substitute">{fr ? "Remplaçant" : "Substitute"}</option></select></label>
           <button type="button" className="account-secondary" onClick={() => updateTeam(side, (current) => ({ ...current, players: current.players.filter((_, i) => i !== index) }))}>{fr ? "Retirer" : "Remove"}</button>
         </div>)}
         <div className="account-actions">
@@ -1585,6 +1607,38 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
     teamIndex: number
   ) => {
     const starters = lineup.startXI ?? [];
+    const position = (entry.player?.pos ?? "").trim().toUpperCase();
+    const exactPositions: Record<string, { row: number; col: number }> = {
+      GB: { row: 0, col: 0 }, GK: { row: 0, col: 0 },
+      DG: { row: 1, col: 0 }, LB: { row: 1, col: 0 },
+      DCG: { row: 1, col: 1 }, LCB: { row: 1, col: 1 },
+      DCD: { row: 1, col: 2 }, RCB: { row: 1, col: 2 },
+      DD: { row: 1, col: 3 }, RB: { row: 1, col: 3 },
+      MDC: { row: 2, col: 1 }, CDM: { row: 2, col: 1 },
+      MCG: { row: 2, col: 0 }, LCM: { row: 2, col: 0 },
+      MCD: { row: 2, col: 2 }, RCM: { row: 2, col: 2 },
+      MG: { row: 2, col: 0 }, LM: { row: 2, col: 0 },
+      MD: { row: 2, col: 2 }, RM: { row: 2, col: 2 },
+      MOC: { row: 2, col: 1 }, CAM: { row: 2, col: 1 },
+      AG: { row: 3, col: 0 }, LW: { row: 3, col: 0 },
+      BU: { row: 3, col: 1 }, ST: { row: 3, col: 1 }, SA: { row: 3, col: 1 },
+      AD: { row: 3, col: 2 }, RW: { row: 3, col: 2 }
+    };
+    const exact = exactPositions[position];
+    if (exact) {
+      const samePositionLine = starters
+        .filter((player) => exactPositions[(player.player?.pos ?? "").trim().toUpperCase()]?.row === exact.row)
+        .map((player) => ({ player, col: exactPositions[(player.player?.pos ?? "").trim().toUpperCase()].col }))
+        .sort((a, b) => a.col - b.col);
+      const col = samePositionLine.findIndex((item) => item.player === entry);
+      const normalizedCol = col >= 0 ? col : exact.col;
+      const lineColumns = [...new Set(samePositionLine.map((item) => item.col))].sort((a, b) => a - b);
+      const lineIndex = Math.max(0, lineColumns.indexOf(exact.col));
+      const lineCount = Math.max(1, lineColumns.length);
+      const left = lineCount === 1 ? 50 : ((lineIndex + 0.5) / lineCount) * 100;
+      return { top: `${teamIndex === 0 ? 100 - (7 + ((exact.row + 0.5) / 4) * 44) : 7 + ((exact.row + 0.5) / 4) * 44}%`, left: `${teamIndex === 0 ? left : 100 - left}%` };
+    }
+
     const validGrid = starters.map((player) => {
       const parts = player.player?.grid?.split(":").map(Number) ?? [];
       return { player, row: parts[0], col: parts[1], valid: parts.length === 2 && parts.every((value) => Number.isInteger(value) && value >= 1 && value <= 7) };
@@ -1594,7 +1648,6 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
     let rowCount = 4;
     let colIndex = 0;
     let playersInRow = 1;
-
     if (current?.valid) {
       const rows = [...new Set(validGrid.filter((item) => item.valid).map((item) => item.row))].sort((a, b) => (a ?? 0) - (b ?? 0));
       const sameRow = validGrid.filter((item) => item.valid && item.row === current.row).sort((a, b) => (a.col ?? 0) - (b.col ?? 0));
@@ -1605,40 +1658,27 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
     } else {
       const formationRows = (lineup.formation ?? "").split("-").map((part) => Number(part.trim()));
       const hasValidFormation = formationRows.length >= 2 && formationRows.every((count) => Number.isInteger(count) && count > 0) && formationRows.reduce((sum, count) => sum + count, 1) === starters.length;
-      const position = (entry.player?.pos ?? "").trim().toUpperCase();
       const roleIndex = /^(G|GK|GB|GOALKEEPER|GARDIEN)$/.test(position) ? 0
         : /^(D|DF|DEF|DEFENDER|DÉFENSEUR)$/.test(position) ? 1
         : /^(M|MF|MID|MIDFIELDER|MILIEU)$/.test(position) ? 2
         : /^(F|FW|ATT|FORWARD|ATTAQUANT)$/.test(position) ? 3 : -1;
-      const rolePlayers = roleIndex >= 0
-        ? starters.filter((player) => {
-          const value = (player.player?.pos ?? "").trim().toUpperCase();
-          const playerRole = /^(G|GK|GB|GOALKEEPER|GARDIEN)$/.test(value) ? 0
-            : /^(D|DF|DEF|DEFENDER|DÉFENSEUR)$/.test(value) ? 1
-            : /^(M|MF|MID|MIDFIELDER|MILIEU)$/.test(value) ? 2
-            : /^(F|FW|ATT|FORWARD|ATTAQUANT)$/.test(value) ? 3 : -1;
-          return playerRole === roleIndex;
-        }) : [];
-      const roleCountsMatch = roleIndex >= 0 && (roleIndex === 0
-        ? rolePlayers.length === 1
-        : rolePlayers.length === (hasValidFormation ? formationRows[roleIndex - 1] ?? 0 : rolePlayers.length));
+      const rolePlayers = roleIndex >= 0 ? starters.filter((player) => {
+        const value = (player.player?.pos ?? "").trim().toUpperCase();
+        const playerRole = /^(G|GK|GB|GOALKEEPER|GARDIEN)$/.test(value) ? 0
+          : /^(D|DF|DEF|DEFENDER|DÉFENSEUR)$/.test(value) ? 1
+          : /^(M|MF|MID|MIDFIELDER|MILIEU)$/.test(value) ? 2
+          : /^(F|FW|ATT|FORWARD|ATTAQUANT)$/.test(value) ? 3 : -1;
+        return playerRole === roleIndex;
+      }) : [];
+      const roleCountsMatch = roleIndex >= 0 && (roleIndex === 0 ? rolePlayers.length === 1 : rolePlayers.length === (hasValidFormation ? formationRows[roleIndex - 1] ?? 0 : rolePlayers.length));
       if (roleCountsMatch) {
-        rowIndex = roleIndex;
-        rowCount = 4;
-        colIndex = rolePlayers.indexOf(entry);
-        playersInRow = rolePlayers.length;
+        rowIndex = roleIndex; rowCount = 4; colIndex = rolePlayers.indexOf(entry); playersInRow = rolePlayers.length;
       } else if (hasValidFormation) {
         const playerIndex = starters.indexOf(entry);
         let offset = 0;
-        rowIndex = 0;
         for (let row = 0; row < formationRows.length; row += 1) {
           const count = row === 0 ? 1 : formationRows[row - 1];
-          if (playerIndex < offset + count) {
-            rowIndex = row;
-            colIndex = playerIndex - offset;
-            playersInRow = count;
-            break;
-          }
+          if (playerIndex < offset + count) { rowIndex = row; colIndex = playerIndex - offset; playersInRow = count; break; }
           offset += count;
         }
         rowCount = formationRows.length + 1;
@@ -1651,17 +1691,13 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
             : /^(M|MF|MID|MIDFIELDER|MILIEU)$/.test(value) ? 2 : 3;
           return playerRole === role;
         });
-        rowIndex = role;
-        rowCount = 4;
-        colIndex = Math.max(0, group.indexOf(entry));
-        playersInRow = Math.max(1, group.length);
+        rowIndex = role; rowCount = 4; colIndex = Math.max(0, group.indexOf(entry)); playersInRow = Math.max(1, group.length);
       }
     }
-
     const depth = 7 + ((rowIndex + 0.5) / rowCount) * 44;
     const top = teamIndex === 0 ? 100 - depth : depth;
     const left = ((colIndex + 0.5) / Math.max(1, playersInRow)) * 100;
-    return { top: `${top}%`, left: `${left}%` };
+    return { top: `${top}%`, left: `${teamIndex === 0 ? left : 100 - left}%` };
   };
   const homeTeamName = stats[0]?.team?.name ?? lineups[0]?.team?.name ?? match.home;
   const awayTeamName = stats[1]?.team?.name ?? lineups[1]?.team?.name ?? match.away;
