@@ -6,6 +6,7 @@ import type { MatchDetailsData } from "./services/footballDetailsApi";
 import type { FootballFixture } from "./types/football";
 import { getNewsArticles } from "./services/newsApi";
 import type { NewsArticle } from "./services/newsApi";
+import { parseLineupSource } from "./services/lineupAssistant";
 import { getCurrentUser, loginAccount, logoutAccount, registerAccount, requestPasswordReset, resetAccountPassword, updateAccountProfile, getPublicProfile, getUserPosts, getCommunityMembers, getPublicCommunityPosts, followUser, unfollowUser, getCommunityFeed, getMyPosts, createCommunityPost, likeCommunityPost, unlikeCommunityPost, getCommunityPostComments, createCommunityComment, deleteCommunityComment, getNotifications, markNotificationRead, markAllNotificationsRead, getMyStats, getAdminStatus, bootstrapAdmin, getAdminStats, reportCommunityPost, getAdminReports, reviewAdminReport, getAdminManualFixtures, createAdminManualFixture, updateAdminManualFixture, getAdminManualFixtureEvents, createAdminManualFixtureEvent, updateAdminManualFixtureEvent, deleteAdminManualFixtureEvent, getAdminManualFixtureLineups, saveAdminManualFixtureLineup } from "./services/authApi";
 import type { FutPulsePublicProfile, FutPulseUser, FutPulsePost, FutPulseCommunityMember, FutPulsePostCategory, FutPulseComment, FutPulseNotification, FutPulseReportReason, FutPulseModerationReport, FutPulseManualFixture, ManualFixtureStatus, ManualFixtureEventType, FutPulseManualFixtureEvent } from "./services/authApi";
 
@@ -568,6 +569,34 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
   const [busySide, setBusySide] = useState<"home" | "away" | "">("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [assistantSide, setAssistantSide] = useState<"home" | "away">("home");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [sourceText, setSourceText] = useState("");
+  const [assistantResult, setAssistantResult] = useState<ReturnType<typeof parseLineupSource> | null>(null);
+
+  const analyzeSource = () => {
+    if (!sourceText.trim()) {
+      setError(fr ? "Colle d’abord le texte de la publication ou de la liste." : "Paste the post or lineup text first.");
+      setAssistantResult(null);
+      return;
+    }
+    setError("");
+    setAssistantResult(parseLineupSource(sourceText));
+  };
+
+  const applyAssistantResult = () => {
+    if (!assistantResult || assistantResult.players.length === 0) return;
+    updateTeam(assistantSide, (current) => ({
+      formation: assistantResult.formation || current.formation,
+      players: assistantResult.players.map((player) => ({
+        name: player.name,
+        shirtNumber: player.shirtNumber,
+        position: player.position,
+        role: player.role
+      }))
+    }));
+    setMessage(fr ? "Les propositions ont été transférées. Vérifie chaque joueur et chaque poste avant l’enregistrement." : "Suggestions transferred. Check every player and position before saving.");
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -629,6 +658,22 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
   return <div className="admin-fixture-events admin-lineup-editor">
     <h4>{fr ? "Compositions des équipes" : "Team lineups"}</h4>
     <p className="account-hint">{fr ? "Choisis la formation, puis le poste exact de chaque titulaire. Le placement sur le terrain sera automatique : gardien, défense, milieu et attaque, avec distinction gauche/droite." : "Choose the formation, then each starter’s exact position. Pitch placement is automatic, distinguishing left and right."}</p>
+    <div className="lineup-assistant">
+      <div className="lineup-assistant-heading"><strong>FutPulse Assistant</strong><span>{fr ? "EXTRACTION GRATUITE" : "FREE EXTRACTION"}</span></div>
+      <p>{fr ? "Colle le texte d’une publication publique ou une liste de joueurs. L’assistant repère les noms, numéros, postes et remplaçants quand ils sont indiqués. Le lien sert de référence : son contenu doit être collé ici, car Facebook et certains sites bloquent la lecture automatique." : "Paste the text of a public post or a player list. The assistant detects names, numbers, positions and substitutes when stated. The link is a reference: paste its content here because Facebook and some sites block automatic reading."}</p>
+      <label>{fr ? "Équipe concernée" : "Team"}<select value={assistantSide} onChange={(event) => setAssistantSide(event.target.value as "home" | "away")}><option value="home">{fixture.homeTeamName}</option><option value="away">{fixture.awayTeamName}</option></select></label>
+      <label>{fr ? "Lien public de la source (facultatif)" : "Public source link (optional)"}<input type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://facebook.com/…" /></label>
+      <label>{fr ? "Texte de la publication ou de la composition" : "Post or lineup text"}<textarea rows={6} value={sourceText} onChange={(event) => setSourceText(event.target.value)} placeholder={fr ? "Exemple :\nOnze de départ (4-3-3)\n1. Mamadou Ndiaye - GB\n2. Aliou Diop - DG\n…\nRemplaçants\n12. Ibrahima Fall" : "Example:\nStarting XI (4-3-3)\n1. Mamadou Ndiaye - GK\n2. Aliou Diop - LB\n…\nSubstitutes\n12. Ibrahima Fall"} /></label>
+      <button type="button" className="account-submit" onClick={analyzeSource}>{fr ? "Analyser la publication" : "Analyze post"}</button>
+      {assistantResult && <div className="lineup-assistant-result">
+        <div className="lineup-assistant-result-head"><strong>{fr ? "Proposition détectée" : "Detected suggestions"}</strong><span>{assistantResult.players.length} {fr ? "joueur(s)" : "player(s)"}</span></div>
+        {assistantResult.formation && <p>{fr ? "Formation détectée :" : "Detected formation:"} <strong>{assistantResult.formation}</strong></p>}
+        <ul>{assistantResult.players.map((player, index) => <li key={index}><span>{player.role === "starter" ? (fr ? "Titulaire" : "Starter") : (fr ? "Remplaçant" : "Substitute")}</span><strong>{player.name}</strong><small>{player.shirtNumber ? "#" + player.shirtNumber : "—"} · {player.position || (fr ? "Poste à vérifier" : "Position to verify")}</small></li>)}</ul>
+        {assistantResult.notes.map((note, index) => <p className="lineup-assistant-note" key={index}>{note}</p>)}
+        {sourceUrl && <a href={sourceUrl} target="_blank" rel="noreferrer">{fr ? "Ouvrir la publication source ↗" : "Open source post ↗"}</a>}
+        <button type="button" className="account-secondary" disabled={assistantResult.players.length === 0} onClick={applyAssistantResult}>{fr ? "Transférer vers la composition" : "Transfer to lineup"}</button>
+      </div>}
+    </div>
     {(["home", "away"] as const).map((side) => {
       const teamName = side === "home" ? fixture.homeTeamName : fixture.awayTeamName;
       const team = drafts[side];
