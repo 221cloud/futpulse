@@ -493,17 +493,34 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       return match ? decodeXml(match[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()) : "";
     };
     const nextDate = new Date(Date.parse(matchDate + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
-    const terms = '(football OR foot OR soccer OR "Ligue 1 Sénégal" OR "championnat du Sénégal" OR composition OR "onze de départ" OR lineup OR titulaires OR "feuille de match" OR "onze entrant")';
-    const countryContext = '"Sénégal"';
+    const terms = '(football OR foot OR soccer OR "Ligue 1 Sénégal" OR "championnat du Sénégal" OR composition OR "onze de départ" OR lineup OR titulaires OR "feuille de match" OR "onze entrant" OR joueurs OR effectif)';
+    const countryContext = '("Sénégal" OR Senegal OR Dakar OR Mbour)';
+    const clubAliases = (name: string): string[] => {
+      const normalized = normalizeSearchText(name).replace(/[^a-z0-9]+/g, " ").trim();
+      if (normalized.includes("stade") && normalized.includes("mbour")) {
+        return ["Stade de Mbour", "Stade Mbour", "Stade Mbour FC", "Stade mbourois"];
+      }
+      if (normalized === "hlm" || normalized.includes("hlm")) {
+        return ["ASC HLM", "HLM Dakar", "HLM FC", "HLM"];
+      }
+      return [name];
+    };
+    const homeNames = [...new Set(clubAliases(homeTeam))];
+    const awayNames = [...new Set(clubAliases(awayTeam))];
+    const aliasQuery = (names: string[]) => "(" + names.map((name) => '"' + name + '"').join(" OR ") + ")";
+    const homeQuery = aliasQuery(homeNames);
+    const awayQuery = aliasQuery(awayNames);
     const googleQueries = [
-      { query: '"' + homeTeam + '" "' + awayTeam + '" ' + countryContext + ' after:' + matchDate + ' before:' + nextDate + ' ' + terms, searchType: "web_news", source: "Google News" },
-      { query: 'site:facebook.com "' + homeTeam + '" "' + awayTeam + '" ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Google News / Facebook" }
+      { query: homeQuery + ' ' + awayQuery + ' ' + countryContext + ' after:' + matchDate + ' before:' + nextDate + ' ' + terms, searchType: "web_news", source: "Google News" },
+      { query: 'site:facebook.com ' + homeQuery + ' ' + awayQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Google News / Facebook" },
+      { query: 'site:facebook.com ' + homeQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Google News / Facebook" },
+      { query: 'site:facebook.com ' + awayQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Google News / Facebook" }
     ];
     const bingQueries = [
-      { query: '"' + homeTeam + '" "' + awayTeam + '" ' + countryContext + ' "' + matchDate + '" ' + terms, searchType: "web_general", source: "Bing Web" },
-      { query: 'site:facebook.com "' + homeTeam + '" "' + awayTeam + '" ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" },
-      { query: 'site:facebook.com "' + homeTeam + '" ' + countryContext + ' "Ligue 1" ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" },
-      { query: 'site:facebook.com "' + awayTeam + '" ' + countryContext + ' "Ligue 1" ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" }
+      { query: homeQuery + ' ' + awayQuery + ' ' + countryContext + ' "' + matchDate + '" ' + terms, searchType: "web_general", source: "Bing Web" },
+      { query: 'site:facebook.com ' + homeQuery + ' ' + awayQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" },
+      { query: 'site:facebook.com ' + homeQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" },
+      { query: 'site:facebook.com ' + awayQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" }
     ];
     const collected: Array<{ title: string; url: string; publishedAt: string; source: string; snippet: string; searchType: string }> = [];
     const failures: string[] = [];
@@ -555,13 +572,15 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     const uniqueResults = [...new Map(collected.map((item) => [item.url, item])).values()].slice(0, 40);
     const normalizeSearchText = (value: string) => value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
     const footballContext = /\\b(football|foot|soccer|ligue 1|championnat|match|joueur|joueurs|composition|titulaire|entraineur|club|but|gardien)\\b/i;
-    const homeAnchor = homeTeam.split(/\\s+/).filter((word) => !["asc", "as", "fc", "afc", "de", "du", "la", "le"].includes(word.toLowerCase())).map(normalizeSearchText);
-    const awayAnchor = awayTeam.split(/\\s+/).filter((word) => !["asc", "as", "fc", "afc", "de", "du", "la", "le"].includes(word.toLowerCase())).map(normalizeSearchText);
+    const homeAnchors = homeNames.map(normalizeSearchText);
+    const awayAnchors = awayNames.map(normalizeSearchText);
     const relevantResults = uniqueResults.filter((item) => {
       const text = normalizeSearchText(item.title + " " + item.snippet + " " + item.url);
-      const mentionsHome = homeAnchor.some((word) => word.length >= 3 && text.includes(word));
-      const mentionsAway = awayAnchor.some((word) => word.length >= 3 && text.includes(word));
-      return (mentionsHome && (mentionsAway || footballContext.test(text))) || (mentionsAway && footballContext.test(text));
+      const mentionsHome = homeAnchors.some((name) => text.includes(name));
+      const mentionsAway = awayAnchors.some((name) => text.includes(name));
+      const facebookSource = /facebook\\.com/i.test(item.url) || /facebook/i.test(item.source);
+      const hasFootballContext = footballContext.test(text) || /ligue|football|foot|soccer|composition|joueurs/i.test(item.title + " " + item.snippet);
+      return (mentionsHome || mentionsAway) && (hasFootballContext || facebookSource);
     }).slice(0, 24);
     let analysis: { summary: string; formation: string | null; players: Array<{ teamSide: string; name: string; shirtNumber: number | null; position: string; role: string; evidence: string; sourceUrl: string; confidence: string }>; warnings: string[] } | null = null;
     if (relevantResults.length && env.AI?.run) {
