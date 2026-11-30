@@ -478,19 +478,19 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     const awayTeam = typeof body.awayTeam === "string" ? body.awayTeam.trim() : "";
     const matchDate = typeof body.matchDate === "string" ? body.matchDate.trim() : "";
     if (!homeTeam || !awayTeam || homeTeam.length > 100 || awayTeam.length > 100 ||
-        homeTeam.toLowerCase() === awayTeam.toLowerCase() || !/^\\d{4}-\\d{2}-\\d{2}$/.test(matchDate) ||
+        homeTeam.toLowerCase() === awayTeam.toLowerCase() || !/^\d{4}-\d{2}-\d{2}$/.test(matchDate) ||
         Number.isNaN(Date.parse(matchDate + "T00:00:00Z"))) {
       return reply({ error: "invalid_lineup_research" }, 400, origin);
     }
     const decodeXml = (value: string) => value
-      .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
       .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
       .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-      .replace(/&#(\\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
+      .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
       .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)));
     const readTag = (xml: string, tag: string) => {
       const match = xml.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">", "i"));
-      return match ? decodeXml(match[1].replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ").trim()) : "";
+      return match ? decodeXml(match[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()) : "";
     };
     const nextDate = new Date(Date.parse(matchDate + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
     const terms = '(composition OR "onze de départ" OR lineup OR titulaires OR "feuille de match" OR "onze entrant")';
@@ -513,9 +513,9 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
         });
         if (!response.ok) { failures.push("search_" + (index + 1) + "_http_" + response.status); return; }
         const xml = await response.text();
-        const items = [...xml.matchAll(/<item(?:\\s[^>]*)?>([\\s\\S]*?)<\\/item>/gi)].slice(0, 10).map((match) => {
+        const items = [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].slice(0, 10).map((match) => {
           const item = match[1];
-          const sourceMatch = item.match(/<source(?:\\s[^>]*)?>([\\s\\S]*?)<\\/source>/i);
+          const sourceMatch = item.match(/<source(?:\s[^>]*)?>([\s\S]*?)<\/source>/i);
           return {
             title: readTag(item, "title"),
             url: readTag(item, "link"),
@@ -524,7 +524,7 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
             snippet: readTag(item, "description").slice(0, 700),
             searchType: index === 1 ? "facebook_indexed" : "web_news"
           };
-        }).filter((item) => item.title && /^https:\\/\\//i.test(item.url));
+        }).filter((item) => item.title && /^https:\/\//i.test(item.url));
         collected.push(...items);
       } catch { failures.push("search_" + (index + 1) + "_unavailable"); }
     }));
