@@ -16,7 +16,8 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const requestOrigin = request.headers.get("Origin") ?? "";
     const allowedOrigins = (env.APP_ORIGIN ?? "").split(",").map((value) => value.trim()).filter(Boolean);
-    const corsOrigin = requestOrigin && allowedOrigins.includes(requestOrigin) ? requestOrigin : undefined;
+    const isFutPulsePreview = /^https:\/\/[a-f0-9]{8,32}\.futpulse\.pages\.dev$/i.test(requestOrigin);
+    const corsOrigin = requestOrigin && (allowedOrigins.includes(requestOrigin) || isFutPulsePreview) ? requestOrigin : undefined;
     const url = new URL(request.url);
     const isAuthRoute = url.pathname.startsWith("/api/v1/auth/");
     if (request.method === "OPTIONS") {
