@@ -48,8 +48,8 @@ export async function getManualFixtureEvents(fixtureId: string): Promise<MatchDe
       lineups?: Array<{
         team: { name: string };
         formation: string;
-        starters: Array<{ id: string; name: string; number: number | null; position: string; gridRow: number | null; gridColumn: number | null }>;
-        substitutes: Array<{ id: string; name: string; number: number | null; position: string }>;
+        starters: Array<{ id: string; name: string; shirtNumber: number | null; position: string; gridRow: number | null; gridColumn: number | null }>;
+        substitutes: Array<{ id: string; name: string; shirtNumber: number | null; position: string }>;
       }>;
       availability?: { lineups: boolean };
     };
@@ -57,7 +57,7 @@ export async function getManualFixtureEvents(fixtureId: string): Promise<MatchDe
       team: lineup.team,
       formation: lineup.formation,
       startXI: lineup.starters.map((player) => ({
-        player: { id: Number.NaN, name: player.name, number: player.number, pos: player.position, grid: player.gridRow && player.gridColumn ? `${player.gridRow}:${player.gridColumn}` : null }
+        player: { id: Number.NaN, name: player.name, number: player.shirtNumber, pos: player.position, grid: player.gridRow && player.gridColumn ? `${player.gridRow}:${player.gridColumn}` : null }
       })),
       substitutes: lineup.substitutes.map((player) => ({
         player: { id: Number.NaN, name: player.name, number: player.number, pos: player.position }
