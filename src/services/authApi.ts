@@ -294,7 +294,7 @@ export async function getAdminManualFixtureLineups(fixtureId: string): Promise<F
     players: [...(lineup.starters ?? []).map((player, index) => ({ ...player, role: "starter" as const, displayOrder: Number(player.displayOrder ?? index) })), ...(lineup.substitutes ?? []).map((player, index) => ({ ...player, role: "substitute" as const, displayOrder: Number(player.displayOrder ?? index) }))].map((player) => ({
       id: typeof player.id === "string" ? player.id : undefined,
       name: String(player.name ?? ""),
-      shirtNumber: player.number == null ? null : Number(player.number),
+      shirtNumber: player.shirtNumber == null ? null : Number(player.shirtNumber),
       position: String(player.position ?? ""),
       role: player.role,
       displayOrder: player.displayOrder,
