@@ -543,7 +543,7 @@ function PostReport({ post, language }: { post: FutPulsePost; language: Language
 
 function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPulseManualFixture; language: Language }) {
   const fr = language === "FR";
-  type DraftPlayer = { name: string; shirtNumber: string; position: string; role: "starter" | "substitute"; gridRow: string; gridColumn: string };
+  type DraftPlayer = { name: string; shirtNumber: string; position: string; role: "starter" | "substitute" };
   type TeamDraft = { formation: string; players: DraftPlayer[] };
   const emptyTeam = (): TeamDraft => ({ formation: "4-3-3", players: [] });
   const positionOptions = [
@@ -579,9 +579,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
           formation: lineup.formation || "4-3-3",
           players: lineup.players.map((player) => ({
             name: player.name, shirtNumber: player.shirtNumber == null ? "" : String(player.shirtNumber),
-            position: player.position, role: player.role,
-            gridRow: player.gridRow == null ? "" : String(player.gridRow),
-            gridColumn: player.gridColumn == null ? "" : String(player.gridColumn)
+            position: player.position, role: player.role
           }))
         };
       }
@@ -648,7 +646,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
           <button type="button" className="account-secondary" onClick={() => updateTeam(side, (current) => ({ ...current, players: current.players.filter((_, i) => i !== index) }))}>{fr ? "Retirer" : "Remove"}</button>
         </div>)}
         <div className="account-actions">
-          <button type="button" className="account-secondary" onClick={() => updateTeam(side, (current) => ({ ...current, players: [...current.players, { name: "", shirtNumber: "", position: "", role: "starter", gridRow: "", gridColumn: "" }] }))}>{fr ? "Ajouter un joueur" : "Add player"}</button>
+          <button type="button" className="account-secondary" onClick={() => updateTeam(side, (current) => ({ ...current, players: [...current.players, { name: "", shirtNumber: "", position: "", role: "starter" }] }))}>{fr ? "Ajouter un joueur" : "Add player"}</button>
           <button type="submit" className="account-submit" disabled={busySide !== ""}>{busySide === side ? (fr ? "Enregistrement…" : "Saving…") : (fr ? "Enregistrer la composition" : "Save lineup")}</button>
         </div>
       </form>;
@@ -1630,8 +1628,6 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
         .filter((player) => exactPositions[(player.player?.pos ?? "").trim().toUpperCase()]?.row === exact.row)
         .map((player) => ({ player, col: exactPositions[(player.player?.pos ?? "").trim().toUpperCase()].col }))
         .sort((a, b) => a.col - b.col);
-      const col = samePositionLine.findIndex((item) => item.player === entry);
-      const normalizedCol = col >= 0 ? col : exact.col;
       const lineColumns = [...new Set(samePositionLine.map((item) => item.col))].sort((a, b) => a - b);
       const lineIndex = Math.max(0, lineColumns.indexOf(exact.col));
       const lineCount = Math.max(1, lineColumns.length);
