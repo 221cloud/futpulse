@@ -6,8 +6,8 @@ import type { MatchDetailsData } from "./services/footballDetailsApi";
 import type { FootballFixture } from "./types/football";
 import { getNewsArticles } from "./services/newsApi";
 import type { NewsArticle } from "./services/newsApi";
-import { getCurrentUser, loginAccount, logoutAccount, registerAccount, requestPasswordReset, resetAccountPassword, updateAccountProfile, getPublicProfile, getUserPosts, getCommunityMembers, getPublicCommunityPosts, followUser, unfollowUser, getCommunityFeed, getMyPosts, createCommunityPost, likeCommunityPost, unlikeCommunityPost, getCommunityPostComments, createCommunityComment, deleteCommunityComment, getNotifications, markNotificationRead, markAllNotificationsRead, getMyStats, getAdminStatus, bootstrapAdmin, getAdminStats, reportCommunityPost, getAdminReports, reviewAdminReport, getAdminManualFixtures, createAdminManualFixture, updateAdminManualFixture, getAdminManualFixtureEvents, createAdminManualFixtureEvent, updateAdminManualFixtureEvent, deleteAdminManualFixtureEvent } from "./services/authApi";
-import type { FutPulsePublicProfile, FutPulseUser, FutPulsePost, FutPulseCommunityMember, FutPulsePostCategory, FutPulseComment, FutPulseNotification, FutPulseReportReason, FutPulseModerationReport, FutPulseManualFixture, ManualFixtureStatus, ManualFixtureEventType, FutPulseManualFixtureEvent } from "./services/authApi";
+import { getCurrentUser, loginAccount, logoutAccount, registerAccount, requestPasswordReset, resetAccountPassword, updateAccountProfile, getPublicProfile, getUserPosts, getCommunityMembers, getPublicCommunityPosts, followUser, unfollowUser, getCommunityFeed, getMyPosts, createCommunityPost, likeCommunityPost, unlikeCommunityPost, getCommunityPostComments, createCommunityComment, deleteCommunityComment, getNotifications, markNotificationRead, markAllNotificationsRead, getMyStats, getAdminStatus, bootstrapAdmin, getAdminStats, reportCommunityPost, getAdminReports, reviewAdminReport, getAdminManualFixtures, createAdminManualFixture, updateAdminManualFixture, getAdminManualFixtureEvents, createAdminManualFixtureEvent, updateAdminManualFixtureEvent, deleteAdminManualFixtureEvent, getAdminManualFixtureLineups, saveAdminManualFixtureLineup } from "./services/authApi";
+import type { FutPulsePublicProfile, FutPulseUser, FutPulsePost, FutPulseCommunityMember, FutPulsePostCategory, FutPulseComment, FutPulseNotification, FutPulseReportReason, FutPulseModerationReport, FutPulseManualFixture, ManualFixtureStatus, ManualFixtureEventType, FutPulseManualFixtureEvent, FutPulseManualFixtureLineupPlayer } from "./services/authApi";
 
 type Language = "FR" | "EN";
 type Tab = "home" | "matches" | "news" | "featured" | "community" | "favorites" | "profile";
@@ -538,6 +538,101 @@ function PostReport({ post, language }: { post: FutPulsePost; language: Language
         <div><button className="account-submit" type="submit" disabled={busy}>{busy ? (fr ? "Envoi…" : "Sending…") : (fr ? "Envoyer le signalement" : "Submit report")}</button><button type="button" className="account-secondary" onClick={() => setOpen(false)}>{fr ? "Annuler" : "Cancel"}</button></div>
       </form>}
     {message && <small role="status">{message}</small>}
+  </div>;
+}
+
+function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPulseManualFixture; language: Language }) {
+  const fr = language === "FR";
+  type DraftPlayer = { name: string; shirtNumber: string; position: string; role: "starter" | "substitute"; gridRow: string; gridColumn: string };
+  type TeamDraft = { formation: string; players: DraftPlayer[] };
+  const emptyTeam = (): TeamDraft => ({ formation: "", players: [] });
+  const [drafts, setDrafts] = useState<Record<"home" | "away", TeamDraft>>({ home: emptyTeam(), away: emptyTeam() });
+  const [loading, setLoading] = useState(true);
+  const [busySide, setBusySide] = useState<"home" | "away" | "">("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    getAdminManualFixtureLineups(fixture.id).then((lineups) => {
+      if (cancelled) return;
+      const next: Record<"home" | "away", TeamDraft> = { home: emptyTeam(), away: emptyTeam() };
+      for (const lineup of lineups) {
+        next[lineup.teamSide] = {
+          formation: lineup.formation,
+          players: lineup.players.map((player) => ({
+            name: player.name, shirtNumber: player.shirtNumber == null ? "" : String(player.shirtNumber),
+            position: player.position, role: player.role,
+            gridRow: player.gridRow == null ? "" : String(player.gridRow),
+            gridColumn: player.gridColumn == null ? "" : String(player.gridColumn)
+          }))
+        };
+      }
+      setDrafts(next);
+    }).catch(() => { if (!cancelled) setError(fr ? "Impossible de charger les compositions." : "Could not load lineups."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [fixture.id, fr]);
+
+  const updateTeam = (side: "home" | "away", update: (current: TeamDraft) => TeamDraft) => {
+    setDrafts((current) => ({ ...current, [side]: update(current[side]) }));
+  };
+  const save = async (side: "home" | "away", event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const team = drafts[side];
+    const players = team.players.filter((player) => player.name.trim()).map((player) => ({
+      name: player.name.trim(),
+      shirtNumber: player.shirtNumber.trim() ? Number(player.shirtNumber) : null,
+      position: player.position.trim(),
+      role: player.role,
+      gridRow: player.gridRow.trim() ? Number(player.gridRow) : null,
+      gridColumn: player.gridColumn.trim() ? Number(player.gridColumn) : null
+    }));
+    if (players.some((player) => (player.shirtNumber !== null && (!Number.isInteger(player.shirtNumber) || player.shirtNumber < 1 || player.shirtNumber > 99)) ||
+      (player.gridRow !== null && (!Number.isInteger(player.gridRow) || player.gridRow < 1 || player.gridRow > 6)) ||
+      (player.gridColumn !== null && (!Number.isInteger(player.gridColumn) || player.gridColumn < 1 || player.gridColumn > 7)))) {
+      setError(fr ? "Vérifie les numéros et les positions sur le terrain." : "Check shirt numbers and pitch positions.");
+      return;
+    }
+    setBusySide(side); setError(""); setMessage("");
+    try {
+      await saveAdminManualFixtureLineup({ fixtureId: fixture.id, teamSide: side, formation: team.formation.trim(), players });
+      setMessage(fr ? "Composition enregistrée." : "Lineup saved.");
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "";
+      setError(reason === "invalid_fixture_lineup" ? (fr ? "Composition invalide : maximum 11 titulaires et 20 remplaçants." : "Invalid lineup: maximum 11 starters and 20 substitutes.") : (fr ? "Enregistrement impossible." : "Could not save lineup."));
+    } finally { setBusySide(""); }
+  };
+
+  if (loading) return <p className="community-status">{fr ? "Chargement des compositions…" : "Loading lineups…"}</p>;
+  return <div className="admin-fixture-events admin-lineup-editor">
+    <h4>{fr ? "Compositions des équipes" : "Team lineups"}</h4>
+    <p className="account-hint">{fr ? "Ajoute les titulaires et les remplaçants. Pour placer les titulaires sur le terrain, renseigne une ligne (1 à 6) et une colonne (1 à 7)." : "Add starters and substitutes. To position starters on the pitch, enter a row (1–6) and column (1–7)."}</p>
+    {(["home", "away"] as const).map((side) => {
+      const teamName = side === "home" ? fixture.homeTeamName : fixture.awayTeamName;
+      const team = drafts[side];
+      return <form className="account-form" key={side} onSubmit={(event) => void save(side, event)}>
+        <h4>{teamName}</h4>
+        <label>{fr ? "Formation" : "Formation"}<input maxLength={20} value={team.formation} onChange={(event) => updateTeam(side, (current) => ({ ...current, formation: event.target.value }))} placeholder="4-3-3" /></label>
+        {team.players.map((player, index) => <div className="admin-lineup-player" key={index}>
+          <label>{fr ? "Nom du joueur" : "Player name"}<input required value={player.name} maxLength={100} onChange={(event) => updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, name: event.target.value } : item) }))} /></label>
+          <label>{fr ? "N°" : "No."}<input type="number" min="1" max="99" value={player.shirtNumber} onChange={(event) => updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, shirtNumber: event.target.value } : item) }))} /></label>
+          <label>{fr ? "Poste" : "Position"}<input maxLength={30} value={player.position} placeholder="GB, DD, DC…" onChange={(event) => updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, position: event.target.value } : item) }))} /></label>
+          <label>{fr ? "Rôle" : "Role"}<select value={player.role} onChange={(event) => updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, role: event.target.value as DraftPlayer["role"] } : item) }))}><option value="starter">{fr ? "Titulaire" : "Starter"}</option><option value="substitute">{fr ? "Remplaçant" : "Substitute"}</option></select></label>
+          {player.role === "starter" && <>
+            <label>{fr ? "Ligne terrain" : "Pitch row"}<input type="number" min="1" max="6" value={player.gridRow} onChange={(event) => updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, gridRow: event.target.value } : item) }))} /></label>
+            <label>{fr ? "Colonne terrain" : "Pitch column"}<input type="number" min="1" max="7" value={player.gridColumn} onChange={(event) => updateTeam(side, (current) => ({ ...current, players: current.players.map((item, i) => i === index ? { ...item, gridColumn: event.target.value } : item) }))} /></label>
+          </>}
+          <button type="button" className="account-secondary" onClick={() => updateTeam(side, (current) => ({ ...current, players: current.players.filter((_, i) => i !== index) }))}>{fr ? "Retirer" : "Remove"}</button>
+        </div>)}
+        <div className="account-actions">
+          <button type="button" className="account-secondary" onClick={() => updateTeam(side, (current) => ({ ...current, players: [...current.players, { name: "", shirtNumber: "", position: "", role: "starter", gridRow: "", gridColumn: "" }] }))}>{fr ? "Ajouter un joueur" : "Add player"}</button>
+          <button type="submit" className="account-submit" disabled={busySide !== ""}>{busySide === side ? (fr ? "Enregistrement…" : "Saving…") : (fr ? "Enregistrer la composition" : "Save lineup")}</button>
+        </div>
+      </form>;
+    })}
+    {error && <p className="account-error" role="alert">{error}</p>}
+    {message && <p className="account-message" role="status">{message}</p>}
   </div>;
 }
 
@@ -1073,6 +1168,7 @@ function AdminManualFixtures({ language }: { language: Language }) {
   const [awayTeamName, setAwayTeamName] = useState("");
   const [venue, setVenue] = useState("");
   const [expandedFixtureId, setExpandedFixtureId] = useState("");
+  const [expandedLineupFixtureId, setExpandedLineupFixtureId] = useState("");
   const [fixtureEvents, setFixtureEvents] = useState<Record<string, FutPulseManualFixtureEvent[]>>({});
   const [editingEventId, setEditingEventId] = useState("");
   const [eventDraft, setEventDraft] = useState({
@@ -1223,6 +1319,8 @@ function AdminManualFixtures({ language }: { language: Language }) {
         <button className="account-secondary" type="submit" disabled={busy}>{fr ? "Enregistrer" : "Save"}</button>
         </form>
         <button className="account-secondary" type="button" disabled={busy} onClick={() => void toggleFixtureEvents(fixture.id)}>{expandedFixtureId === fixture.id ? (fr ? "Masquer les événements" : "Hide events") : (fr ? "Gérer les événements" : "Manage events")}</button>
+        <button className="account-secondary" type="button" disabled={busy} onClick={() => setExpandedLineupFixtureId((current) => current === fixture.id ? "" : fixture.id)}>{expandedLineupFixtureId === fixture.id ? (fr ? "Masquer les compositions" : "Hide lineups") : (fr ? "Gérer les compositions" : "Manage lineups")}</button>
+        {expandedLineupFixtureId === fixture.id && <AdminManualFixtureLineupEditor fixture={fixture} language={language} />}
         {expandedFixtureId === fixture.id && <div className="admin-fixture-events">
           <h4>{fr ? "Événements du match" : "Match events"}</h4>
           <form className="account-form" onSubmit={(event) => void createFixtureEvent(event, fixture.id)}>
@@ -1580,7 +1678,7 @@ function MatchDetails({ match, onClose }: { match: Match; onClose: () => void })
           </div>}
         </div>}
 
-        {match.source !== "manual" && activeSection === "compositions" && <div className="detail-section lineup-section">
+        {activeSection === "compositions" && <div className="detail-section lineup-section">
           <div className="lineup-section-heading"><div><h3>Onze de départ</h3><p>Disposition officielle des joueurs sur le terrain</p></div></div>
           {!details.availability.lineups || lineups.length === 0
             ? <p className="detail-empty">Les compositions ne sont pas encore publiées pour cette rencontre.</p>
