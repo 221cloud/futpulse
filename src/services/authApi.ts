@@ -344,8 +344,8 @@ export async function searchAdminLineupSources(input: {
   homeTeam: string;
   awayTeam: string;
   matchDate: string;
-}): Promise<{ results: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null; diagnostics?: FutPulseLineupResearchDiagnostics }> {
-  return request<{ results: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null; diagnostics?: FutPulseLineupResearchDiagnostics }>("admin/lineup-research", input);
+}): Promise<{ results: FutPulseLineupResearchResult[]; rejectedSamples?: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null; diagnostics?: FutPulseLineupResearchDiagnostics }> {
+  return request<{ results: FutPulseLineupResearchResult[]; rejectedSamples?: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null; diagnostics?: FutPulseLineupResearchDiagnostics }>("admin/lineup-research", input);
 }
 
 export async function saveAdminManualFixtureLineup(input: {
