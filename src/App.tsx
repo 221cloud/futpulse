@@ -8,7 +8,7 @@ import { getNewsArticles } from "./services/newsApi";
 import type { NewsArticle } from "./services/newsApi";
 import { parseLineupSource } from "./services/lineupAssistant";
 import { getCurrentUser, loginAccount, logoutAccount, registerAccount, requestPasswordReset, resetAccountPassword, updateAccountProfile, getPublicProfile, getUserPosts, getCommunityMembers, getPublicCommunityPosts, followUser, unfollowUser, getCommunityFeed, getMyPosts, createCommunityPost, likeCommunityPost, unlikeCommunityPost, getCommunityPostComments, createCommunityComment, deleteCommunityComment, getNotifications, markNotificationRead, markAllNotificationsRead, getMyStats, getAdminStatus, bootstrapAdmin, getAdminStats, reportCommunityPost, getAdminReports, reviewAdminReport, getAdminManualFixtures, createAdminManualFixture, updateAdminManualFixture, getAdminManualFixtureEvents, createAdminManualFixtureEvent, updateAdminManualFixtureEvent, deleteAdminManualFixtureEvent, getAdminManualFixtureLineups, saveAdminManualFixtureLineup, searchAdminLineupSources } from "./services/authApi";
-import type { FutPulsePublicProfile, FutPulseUser, FutPulsePost, FutPulseCommunityMember, FutPulsePostCategory, FutPulseComment, FutPulseNotification, FutPulseReportReason, FutPulseModerationReport, FutPulseManualFixture, ManualFixtureStatus, ManualFixtureEventType, FutPulseManualFixtureEvent, FutPulseLineupResearchResult, FutPulseLineupResearchAnalysis } from "./services/authApi";
+import type { FutPulsePublicProfile, FutPulseUser, FutPulsePost, FutPulseCommunityMember, FutPulsePostCategory, FutPulseComment, FutPulseNotification, FutPulseReportReason, FutPulseModerationReport, FutPulseManualFixture, ManualFixtureStatus, ManualFixtureEventType, FutPulseManualFixtureEvent, FutPulseLineupResearchResult, FutPulseLineupResearchAnalysis, FutPulseLineupResearchDiagnostics } from "./services/authApi";
 
 type Language = "FR" | "EN";
 type Tab = "home" | "matches" | "news" | "featured" | "community" | "favorites" | "profile";
@@ -574,6 +574,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
   const [researchResults, setResearchResults] = useState<FutPulseLineupResearchResult[]>([]);
   const [researchAnalysis, setResearchAnalysis] = useState<FutPulseLineupResearchAnalysis | null>(null);
   const [researchNote, setResearchNote] = useState("");
+  const [researchDiagnostics, setResearchDiagnostics] = useState<FutPulseLineupResearchDiagnostics | null>(null);
   const [assistantSide, setAssistantSide] = useState<"home" | "away">("home");
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceText, setSourceText] = useState("");
@@ -589,6 +590,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
     setResearchResults([]);
     setResearchAnalysis(null);
     setResearchNote("");
+    setResearchDiagnostics(null);
     try {
       const result = await searchAdminLineupSources({
         homeTeam: fixture.homeTeamName,
@@ -598,6 +600,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
       setResearchResults(result.results);
       setResearchAnalysis(result.analysis);
       setResearchNote(result.note);
+      setResearchDiagnostics(result.diagnostics ?? null);
       if (result.results.length === 0) setMessage(fr ? "Aucune source indexée trouvée pour ce match et cette date." : "No indexed sources found for this match and date.");
     } catch (err) {
       const reason = err instanceof Error ? err.message : "";
@@ -752,6 +755,17 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
           {item.snippet && <p>{item.snippet}</p>}
           <a href={item.url} target="_blank" rel="noreferrer">{fr ? "Consulter la source ↗" : "Open source ↗"}</a>
         </li>)}</ul>
+      </div>}
+      {researchDiagnostics && <div className="lineup-assistant-result">
+        <div className="lineup-assistant-result-head"><strong>{fr ? "Diagnostic de recherche" : "Search diagnostics"}</strong><span>{fr ? "Détails techniques" : "Technical details"}</span></div>
+        <ul>
+          <li>{fr ? "Résultats Google News reçus" : "Google News results received"} : <strong>{researchDiagnostics.googleNewsResults}</strong></li>
+          <li>{fr ? "Résultats Bing reçus" : "Bing results received"} : <strong>{researchDiagnostics.bingResults}</strong></li>
+          <li>{fr ? "Résultats écartés par le filtre" : "Results rejected by relevance filter"} : <strong>{researchDiagnostics.irrelevantResultsDiscarded}</strong></li>
+          <li>{fr ? "IA disponible" : "AI available"} : <strong>{researchDiagnostics.aiAvailable ? (fr ? "Oui" : "Yes") : (fr ? "Non" : "No")}</strong></li>
+          <li>{fr ? "Analyse IA effectuée" : "AI analysis completed"} : <strong>{researchDiagnostics.aiAnalyzed ? (fr ? "Oui" : "Yes") : (fr ? "Non" : "No")}</strong></li>
+        </ul>
+        {researchDiagnostics.searchFailures.length > 0 && <p className="lineup-assistant-note">{fr ? "Erreurs des moteurs" : "Search engine errors"} : {researchDiagnostics.searchFailures.join(", ")}</p>}
       </div>}
       {researchNote && <p className="lineup-assistant-note">{researchNote}</p>}
       <div className="lineup-assistant-divider" />
