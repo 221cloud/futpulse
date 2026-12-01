@@ -577,7 +577,7 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       ...bingQueries.map((entry, index) => searchFeed(entry, "bing_web", index))
     ]);
     const officialSourceRank = (item: { url: string }) => {
-      const host = (() => { try { return new URL(item.url).hostname.replace(/^www\\./, "").toLowerCase(); } catch { return ""; } })();
+      const host = (() => { try { return new URL(item.url).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } })();
       if (host === "site.lsfp.sn") return 0;
       if (host === "stadedembour.com") return 1;
       if (host === "aschlm.com") return 2;
