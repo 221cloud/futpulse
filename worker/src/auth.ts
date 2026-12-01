@@ -493,7 +493,7 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       return match ? decodeXml(match[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()) : "";
     };
     const nextDate = new Date(Date.parse(matchDate + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
-    const normalizeSearchText = (value: string) => value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+    const normalizeSearchText = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const terms = '(football OR foot OR soccer OR "Ligue 1 Sénégal" OR "championnat du Sénégal" OR composition OR "onze de départ" OR lineup OR titulaires OR "feuille de match" OR "onze entrant" OR joueurs OR effectif)';
     const countryContext = '("Sénégal" OR Senegal OR Dakar OR Mbour)';
     const clubAliases = (name: string): string[] => {
@@ -571,17 +571,18 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       ...bingQueries.map((entry, index) => searchFeed(entry, "bing_web", index))
     ]);
     const uniqueResults = [...new Map(collected.map((item) => [item.url, item])).values()].slice(0, 40);
-    const footballContext = /\\b(football|foot|soccer|ligue 1|championnat|match|joueur|joueurs|composition|titulaire|entraineur|club|but|gardien)\\b/i;
+    const footballContext = /\b(football|foot|soccer|ligue 1|championnat|match|joueur|joueurs|composition|titulaire|entraineur|club|but|gardien)\b/i;
     const homeAnchors = homeNames.map(normalizeSearchText);
     const awayAnchors = awayNames.map(normalizeSearchText);
     const relevantResults = uniqueResults.filter((item) => {
       const text = normalizeSearchText(item.title + " " + item.snippet + " " + item.url);
       const mentionsHome = homeAnchors.some((name) => text.includes(name));
       const mentionsAway = awayAnchors.some((name) => text.includes(name));
-      const facebookSource = /facebook\\.com/i.test(item.url) || /facebook/i.test(item.source);
+      const facebookSource = /facebook\.com/i.test(item.url) || /facebook/i.test(item.source);
       const hasFootballContext = footballContext.test(text) || /ligue|football|foot|soccer|composition|joueurs/i.test(item.title + " " + item.snippet);
       return (mentionsHome || mentionsAway) && (hasFootballContext || facebookSource);
     }).slice(0, 24);
+    const rejectedSamples = uniqueResults.filter((item) => !relevantResults.some((result) => result.url === item.url)).slice(0, 6);
     let analysis: { summary: string; formation: string | null; players: Array<{ teamSide: string; name: string; shirtNumber: number | null; position: string; role: string; evidence: string; sourceUrl: string; confidence: string }>; warnings: string[] } | null = null;
     if (relevantResults.length && env.AI?.run) {
       try {
@@ -623,6 +624,7 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       provider: "Google News RSS + Bing Web RSS + recherche Facebook indexée",
       searchedAt: new Date().toISOString(),
       results: relevantResults,
+      rejectedSamples: rejectedSamples.map((item) => ({ title: item.title, url: item.url, source: item.source, snippet: item.snippet, searchType: item.searchType })),
       analysis,
       diagnostics: { searchFailures: failures, aiAvailable: Boolean(env.AI?.run), aiAnalyzed: Boolean(analysis), googleNewsResults: googleNewsResultCount, bingResults: bingResultCount, irrelevantResultsDiscarded: uniqueResults.length - relevantResults.length },
       note: relevantResults.length
