@@ -636,7 +636,7 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     }
     return reply({
       query: { homeTeam, awayTeam, matchDate },
-      provider: "Google News RSS + Bing Web RSS + recherche Facebook indexée",
+      provider: "Sites officiels LSFP et clubs + Google News RSS + Bing Web RSS + Facebook public indexé",
       searchedAt: new Date().toISOString(),
       results: relevantResults,
       rejectedSamples: rejectedSamples.map((item) => ({ title: item.title, url: item.url, source: item.source, snippet: item.snippet, searchType: item.searchType })),
