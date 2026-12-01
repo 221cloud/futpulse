@@ -512,12 +512,18 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
     const homeQuery = aliasQuery(homeNames);
     const awayQuery = aliasQuery(awayNames);
     const googleQueries = [
+      { query: 'site:site.lsfp.sn ' + homeQuery + ' ' + awayQuery + ' ' + countryContext + ' after:' + matchDate + ' before:' + nextDate + ' ' + terms, searchType: "official_league_site", source: "Site officiel LSFP" },
+      { query: 'site:stadedembour.com ' + homeQuery + ' ' + awayQuery + ' ' + countryContext + ' after:' + matchDate + ' before:' + nextDate + ' ' + terms, searchType: "official_club_site", source: "Site officiel Stade de Mbour" },
+      { query: 'site:aschlm.com ' + homeQuery + ' ' + awayQuery + ' ' + countryContext + ' after:' + matchDate + ' before:' + nextDate + ' ' + terms, searchType: "official_club_site", source: "Site ASC HLM" },
       { query: homeQuery + ' ' + awayQuery + ' ' + countryContext + ' after:' + matchDate + ' before:' + nextDate + ' ' + terms, searchType: "web_news", source: "Google News" },
       { query: 'site:facebook.com ' + homeQuery + ' ' + awayQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Google News / Facebook" },
       { query: 'site:facebook.com ' + homeQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Google News / Facebook" },
       { query: 'site:facebook.com ' + awayQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Google News / Facebook" }
     ];
     const bingQueries = [
+      { query: 'site:site.lsfp.sn ' + homeQuery + ' ' + awayQuery + ' ' + countryContext + ' "' + matchDate + '" ' + terms, searchType: "official_league_site", source: "Site officiel LSFP" },
+      { query: 'site:stadedembour.com ' + homeQuery + ' ' + awayQuery + ' ' + countryContext + ' "' + matchDate + '" ' + terms, searchType: "official_club_site", source: "Site officiel Stade de Mbour" },
+      { query: 'site:aschlm.com ' + homeQuery + ' ' + awayQuery + ' ' + countryContext + ' "' + matchDate + '" ' + terms, searchType: "official_club_site", source: "Site ASC HLM" },
       { query: homeQuery + ' ' + awayQuery + ' ' + countryContext + ' "' + matchDate + '" ' + terms, searchType: "web_general", source: "Bing Web" },
       { query: 'site:facebook.com ' + homeQuery + ' ' + awayQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" },
       { query: 'site:facebook.com ' + homeQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" },
@@ -570,7 +576,16 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       ...googleQueries.map((entry, index) => searchFeed(entry, "google_news", index)),
       ...bingQueries.map((entry, index) => searchFeed(entry, "bing_web", index))
     ]);
-    const uniqueResults = [...new Map(collected.map((item) => [item.url, item])).values()].slice(0, 40);
+    const officialSourceRank = (item: { url: string }) => {
+      const host = (() => { try { return new URL(item.url).hostname.replace(/^www\\./, "").toLowerCase(); } catch { return ""; } })();
+      if (host === "site.lsfp.sn") return 0;
+      if (host === "stadedembour.com") return 1;
+      if (host === "aschlm.com") return 2;
+      return 3;
+    };
+    const uniqueResults = [...new Map(collected.map((item) => [item.url, item])).values()]
+      .sort((a, b) => officialSourceRank(a) - officialSourceRank(b))
+      .slice(0, 40);
     const footballContext = /\b(football|foot|soccer|ligue 1|championnat|match|joueur|joueurs|composition|titulaire|entraineur|club|but|gardien)\b/i;
     const homeAnchors = homeNames.map(normalizeSearchText);
     const awayAnchors = awayNames.map(normalizeSearchText);
