@@ -575,6 +575,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
   const [researchAnalysis, setResearchAnalysis] = useState<FutPulseLineupResearchAnalysis | null>(null);
   const [researchNote, setResearchNote] = useState("");
   const [researchDiagnostics, setResearchDiagnostics] = useState<FutPulseLineupResearchDiagnostics | null>(null);
+  const [researchRejectedSamples, setResearchRejectedSamples] = useState<FutPulseLineupResearchResult[]>([]);
   const [assistantSide, setAssistantSide] = useState<"home" | "away">("home");
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceText, setSourceText] = useState("");
@@ -591,6 +592,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
     setResearchAnalysis(null);
     setResearchNote("");
     setResearchDiagnostics(null);
+    setResearchRejectedSamples([]);
     try {
       const result = await searchAdminLineupSources({
         homeTeam: fixture.homeTeamName,
@@ -601,6 +603,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
       setResearchAnalysis(result.analysis);
       setResearchNote(result.note);
       setResearchDiagnostics(result.diagnostics ?? null);
+      setResearchRejectedSamples(result.rejectedSamples ?? []);
       if (result.results.length === 0) setMessage(fr ? "Aucune source indexée trouvée pour ce match et cette date." : "No indexed sources found for this match and date.");
     } catch (err) {
       const reason = err instanceof Error ? err.message : "";
@@ -766,6 +769,16 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
           <li>{fr ? "Analyse IA effectuée" : "AI analysis completed"} : <strong>{researchDiagnostics.aiAnalyzed ? (fr ? "Oui" : "Yes") : (fr ? "Non" : "No")}</strong></li>
         </ul>
         {researchDiagnostics.searchFailures.length > 0 && <p className="lineup-assistant-note">{fr ? "Erreurs des moteurs" : "Search engine errors"} : {researchDiagnostics.searchFailures.join(", ")}</p>}
+      </div>}
+      {researchRejectedSamples.length > 0 && <div className="lineup-assistant-result">
+        <div className="lineup-assistant-result-head"><strong>{fr ? "Exemples écartés pour vérification" : "Rejected samples for review"}</strong><span>{researchRejectedSamples.length}</span></div>
+        <ul>{researchRejectedSamples.map((item, index) => <li key={item.url + "-rejected-" + index}>
+          <strong>{item.title}</strong>
+          <small>{item.source || "Source non précisée"}</small>
+          {item.snippet && <p>{item.snippet}</p>}
+          <a href={item.url} target="_blank" rel="noreferrer">{fr ? "Consulter la source ↗" : "Open source ↗"}</a>
+        </li>)}</ul>
+        <p className="lineup-assistant-note">{fr ? "Ces résultats ont été écartés automatiquement. Vérifie leur pertinence avant tout changement du filtre." : "These results were automatically rejected. Review relevance before changing the filter."}</p>
       </div>}
       {researchNote && <p className="lineup-assistant-note">{researchNote}</p>}
       <div className="lineup-assistant-divider" />
