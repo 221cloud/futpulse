@@ -317,6 +317,14 @@ export interface FutPulseLineupResearchResult {
   snippet: string;
   searchType?: string;
 }
+export interface FutPulseLineupResearchDiagnostics {
+  searchFailures: string[];
+  aiAvailable: boolean;
+  aiAnalyzed: boolean;
+  googleNewsResults: number;
+  bingResults: number;
+  irrelevantResultsDiscarded: number;
+}
 export interface FutPulseLineupResearchAnalysis {
   summary: string;
   formation: string | null;
@@ -336,8 +344,8 @@ export async function searchAdminLineupSources(input: {
   homeTeam: string;
   awayTeam: string;
   matchDate: string;
-}): Promise<{ results: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null }> {
-  return request<{ results: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null }>("admin/lineup-research", input);
+}): Promise<{ results: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null; diagnostics?: FutPulseLineupResearchDiagnostics }> {
+  return request<{ results: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null; diagnostics?: FutPulseLineupResearchDiagnostics }>("admin/lineup-research", input);
 }
 
 export async function saveAdminManualFixtureLineup(input: {
