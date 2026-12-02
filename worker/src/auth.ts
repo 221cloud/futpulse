@@ -529,7 +529,7 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
       { query: 'site:facebook.com ' + homeQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" },
       { query: 'site:facebook.com ' + awayQuery + ' ' + countryContext + ' ' + terms, searchType: "facebook_indexed", source: "Bing Web / Facebook" }
     ];
-    const collected: Array<{ title: string; url: string; publishedAt: string; source: string; snippet: string; searchType: string }> = [];
+    const collected: Array<{ title: string; url: string; publishedAt: string; source: string; snippet: string; imageUrl: string; searchType: string }> = [];
     const failures: string[] = [];
     let googleNewsResultCount = 0;
     let bingResultCount = 0;
