@@ -556,11 +556,11 @@ export async function handleAuth(request: Request, env: AuthEnv, origin?: string
         const items = [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].slice(0, 8).map((match) => {
           const item = match[1];
           const sourceMatch = item.match(/<source(?:\s[^>]*)?>([\s\S]*?)<\/source>/i);
-          const descriptionMatch = item.match(/<description(?:\\s[^>]*)?>([\\s\\S]*?)<\\/description>/i);
+          const descriptionMatch = item.match(/<description(?:\s[^>]*)?>([\s\S]*?)<\/description>/i);
           const descriptionHtml = descriptionMatch ? decodeXml(descriptionMatch[1]) : "";
           const imageCandidates = [
-            ...[...item.matchAll(/<(?:media:content|media:thumbnail|enclosure)\\b[^>]*?url=["']([^"']+)["']/gi)].map((match) => match[1]),
-            ...[...descriptionHtml.matchAll(/<img\\b[^>]*?src=["']([^"']+)["']/gi)].map((match) => match[1])
+            ...[...item.matchAll(/<(?:media:content|media:thumbnail|enclosure)\b[^>]*?url=["']([^"']+)["']/gi)].map((match) => match[1]),
+            ...[...descriptionHtml.matchAll(/<img\b[^>]*?src=["']([^"']+)["']/gi)].map((match) => match[1])
           ];
           const imageUrl = imageCandidates.map((value) => {
             try {
