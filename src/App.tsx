@@ -575,6 +575,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
   const [researchAnalysis, setResearchAnalysis] = useState<FutPulseLineupResearchAnalysis | null>(null);
   const [researchNote, setResearchNote] = useState("");
   const [researchDiagnostics, setResearchDiagnostics] = useState<FutPulseLineupResearchDiagnostics | null>(null);
+  const [researchImageDiagnostics, setResearchImageDiagnostics] = useState<{ candidates: number; analyzed: number; visionModel: string } | null>(null);
   const [researchRejectedSamples, setResearchRejectedSamples] = useState<FutPulseLineupResearchResult[]>([]);
   const [assistantSide, setAssistantSide] = useState<"home" | "away">("home");
   const [sourceUrl, setSourceUrl] = useState("");
@@ -592,6 +593,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
     setResearchAnalysis(null);
     setResearchNote("");
     setResearchDiagnostics(null);
+    setResearchImageDiagnostics(null);
     setResearchRejectedSamples([]);
     try {
       const result = await searchAdminLineupSources({
@@ -603,6 +605,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
       setResearchAnalysis(result.analysis);
       setResearchNote(result.note);
       setResearchDiagnostics(result.diagnostics ?? null);
+      setResearchImageDiagnostics(result.imageDiagnostics ?? null);
       setResearchRejectedSamples(result.rejectedSamples ?? []);
       if (result.results.length === 0) setMessage(fr ? "Aucune source indexée trouvée pour ce match et cette date." : "No indexed sources found for this match and date.");
     } catch (err) {
@@ -756,7 +759,8 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
           <strong>{item.title}</strong>
           <small>{item.source || "Source non précisée"}{item.publishedAt ? " · " + item.publishedAt : ""}</small>
           {item.snippet && <p>{item.snippet}</p>}
-          <a href={item.url} target="_blank" rel="noreferrer">{fr ? "Consulter la source ↗" : "Open source ↗"}</a>
+          {item.imageUrl && <p><a href={item.imageUrl} target="_blank" rel="noreferrer">{fr ? "Image publique détectée ↗" : "Public image detected ↗"}</a></p>}
+          <a href={item.url target="_blank" rel="noreferrer">{fr ? "Consulter la source ↗" : "Open source ↗"}</a>
         </li>)}</ul>
       </div>}
       {researchDiagnostics && <div className="lineup-assistant-result">
@@ -769,6 +773,12 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
           <li>{fr ? "Analyse IA effectuée" : "AI analysis completed"} : <strong>{researchDiagnostics.aiAnalyzed ? (fr ? "Oui" : "Yes") : (fr ? "Non" : "No")}</strong></li>
         </ul>
         {researchDiagnostics.searchFailures.length > 0 && <p className="lineup-assistant-note">{fr ? "Erreurs des moteurs" : "Search engine errors"} : {researchDiagnostics.searchFailures.join(", ")}</p>}
+      </div>}
+      {researchImageDiagnostics && <div className="lineup-assistant-result">
+        <div className="lineup-assistant-result-head"><strong>{fr ? "Analyse des images publiques" : "Public image analysis"}</strong><span>{researchImageDiagnostics.analyzed}/{researchImageDiagnostics.candidates}</span></div>
+        <p>{fr ? "Images trouvées dans les flux publics RSS" : "Images found in public RSS feeds"} : {researchImageDiagnostics.candidates}</p>
+        <p>{fr ? "Images analysées par Vision" : "Images analyzed by Vision"} : {researchImageDiagnostics.analyzed}</p>
+        <p className="lineup-assistant-note">{fr ? "Seules les images publiquement accessibles et intégrées aux résultats RSS sont analysées. Les images Facebook non indexées ou protégées ne sont pas récupérées." : "Only publicly accessible images embedded in RSS results are analyzed. Unindexed or protected Facebook images are not fetched."}</p>
       </div>}
       {researchRejectedSamples.length > 0 && <div className="lineup-assistant-result">
         <div className="lineup-assistant-result-head"><strong>{fr ? "Exemples écartés pour vérification" : "Rejected samples for review"}</strong><span>{researchRejectedSamples.length}</span></div>
