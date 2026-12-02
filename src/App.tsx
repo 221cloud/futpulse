@@ -760,7 +760,7 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
           <small>{item.source || "Source non précisée"}{item.publishedAt ? " · " + item.publishedAt : ""}</small>
           {item.snippet && <p>{item.snippet}</p>}
           {item.imageUrl && <p><a href={item.imageUrl} target="_blank" rel="noreferrer">{fr ? "Image publique détectée ↗" : "Public image detected ↗"}</a></p>}
-          <a href={item.url target="_blank" rel="noreferrer">{fr ? "Consulter la source ↗" : "Open source ↗"}</a>
+          <a href={item.url} target="_blank" rel="noreferrer">{fr ? "Consulter la source ↗" : "Open source ↗"}</a>
         </li>)}</ul>
       </div>}
       {researchDiagnostics && <div className="lineup-assistant-result">
