@@ -315,6 +315,7 @@ export interface FutPulseLineupResearchResult {
   publishedAt: string;
   source: string;
   snippet: string;
+  imageUrl?: string;
   searchType?: string;
 }
 export interface FutPulseLineupResearchDiagnostics {
@@ -344,8 +345,8 @@ export async function searchAdminLineupSources(input: {
   homeTeam: string;
   awayTeam: string;
   matchDate: string;
-}): Promise<{ results: FutPulseLineupResearchResult[]; rejectedSamples?: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null; diagnostics?: FutPulseLineupResearchDiagnostics }> {
-  return request<{ results: FutPulseLineupResearchResult[]; rejectedSamples?: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null; diagnostics?: FutPulseLineupResearchDiagnostics }>("admin/lineup-research", input);
+}): Promise<{ results: FutPulseLineupResearchResult[]; rejectedSamples?: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null; diagnostics?: FutPulseLineupResearchDiagnostics; imageDiagnostics?: { candidates: number; analyzed: number; visionModel: string } }> {
+  return request<{ results: FutPulseLineupResearchResult[]; rejectedSamples?: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null; diagnostics?: FutPulseLineupResearchDiagnostics; imageDiagnostics?: { candidates: number; analyzed: number; visionModel: string } }>("admin/lineup-research", input);
 }
 
 export async function saveAdminManualFixtureLineup(input: {
