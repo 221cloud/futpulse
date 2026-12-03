@@ -7,7 +7,7 @@ import type { FootballFixture } from "./types/football";
 import { getNewsArticles } from "./services/newsApi";
 import type { NewsArticle } from "./services/newsApi";
 import { parseLineupSource } from "./services/lineupAssistant";
-import { getCurrentUser, loginAccount, logoutAccount, registerAccount, requestPasswordReset, resetAccountPassword, updateAccountProfile, getPublicProfile, getUserPosts, getCommunityMembers, getPublicCommunityPosts, followUser, unfollowUser, getCommunityFeed, getMyPosts, createCommunityPost, likeCommunityPost, unlikeCommunityPost, getCommunityPostComments, createCommunityComment, deleteCommunityComment, getNotifications, markNotificationRead, markAllNotificationsRead, getMyStats, getAdminStatus, bootstrapAdmin, getAdminStats, reportCommunityPost, getAdminReports, reviewAdminReport, getAdminManualFixtures, createAdminManualFixture, updateAdminManualFixture, getAdminManualFixtureEvents, createAdminManualFixtureEvent, updateAdminManualFixtureEvent, deleteAdminManualFixtureEvent, getAdminManualFixtureLineups, saveAdminManualFixtureLineup, searchAdminLineupSources } from "./services/authApi";
+import { getCurrentUser, loginAccount, logoutAccount, registerAccount, requestPasswordReset, resetAccountPassword, updateAccountProfile, getPublicProfile, getUserPosts, getCommunityMembers, getPublicCommunityPosts, followUser, unfollowUser, getCommunityFeed, getMyPosts, createCommunityPost, likeCommunityPost, unlikeCommunityPost, getCommunityPostComments, createCommunityComment, deleteCommunityComment, getNotifications, markNotificationRead, markAllNotificationsRead, getMyStats, getAdminStatus, bootstrapAdmin, getAdminStats, reportCommunityPost, getAdminReports, reviewAdminReport, getAdminManualFixtures, createAdminManualFixture, updateAdminManualFixture, getAdminManualFixtureEvents, createAdminManualFixtureEvent, updateAdminManualFixtureEvent, deleteAdminManualFixtureEvent, getAdminManualFixtureLineups, saveAdminManualFixtureLineup, searchAdminLineupSources, analyzeAdminLineupImage } from "./services/authApi";
 import type { FutPulsePublicProfile, FutPulseUser, FutPulsePost, FutPulseCommunityMember, FutPulsePostCategory, FutPulseComment, FutPulseNotification, FutPulseReportReason, FutPulseModerationReport, FutPulseManualFixture, ManualFixtureStatus, ManualFixtureEventType, FutPulseManualFixtureEvent, FutPulseLineupResearchResult, FutPulseLineupResearchAnalysis, FutPulseLineupResearchDiagnostics } from "./services/authApi";
 
 type Language = "FR" | "EN";
@@ -581,6 +581,10 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceText, setSourceText] = useState("");
   const [assistantResult, setAssistantResult] = useState<ReturnType<typeof parseLineupSource> | null>(null);
+  const [sourceImageData, setSourceImageData] = useState("");
+  const [sourceImageName, setSourceImageName] = useState("");
+  const [imageAnalysisLoading, setImageAnalysisLoading] = useState(false);
+  const [imageAnalysis, setImageAnalysis] = useState<FutPulseLineupResearchAnalysis | null>(null);
 
   const searchSources = async () => {
     if (!researchDate) {
@@ -614,6 +618,87 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
     } finally {
       setResearchLoading(false);
     }
+  };
+
+  const loadSourceImage = (file?: File) => {
+    if (!file) return;
+    setImageAnalysis(null);
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 1_500_000) {
+      setError(fr ? "Choisis une image JPG, PNG ou WebP de 1,5 Mo maximum." : "Choose a JPG, PNG or WebP image up to 1.5 MB.");
+      setSourceImageData("");
+      setSourceImageName("");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setSourceImageData(reader.result);
+        setSourceImageName(file.name);
+        setError("");
+      } else {
+        setError(fr ? "Lecture de l'image impossible." : "Could not read the image.");
+      }
+    };
+    reader.onerror = () => setError(fr ? "Lecture de l'image impossible." : "Could not read the image.");
+    reader.readAsDataURL(file);
+  };
+
+  const analyzeSourceImage = async () => {
+    if (!sourceImageData) {
+      setError(fr ? "Ajoute d'abord une capture de la composition." : "Choose a lineup image first.");
+      return;
+    }
+    setImageAnalysisLoading(true);
+    setImageAnalysis(null);
+    setError("");
+    try {
+      const result = await analyzeAdminLineupImage({
+        homeTeam: fixture.homeTeamName,
+        awayTeam: fixture.awayTeamName,
+        matchDate: researchDate,
+        imageDataUrl: sourceImageData
+      });
+      setImageAnalysis(result.analysis);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "";
+      setError(reason === "ai_not_configured"
+        ? (fr ? "L'analyse IA n'est pas configurée." : "AI analysis is not configured.")
+        : reason === "lineup_image_analysis_failed"
+          ? (fr ? "L'analyse de l'image a échoué. Vérifie la licence Vision ou le quota IA." : "Image analysis failed. Check the Vision license or AI quota.")
+          : (fr ? "Impossible d'analyser cette image." : "Could not analyze this image."));
+    } finally {
+      setImageAnalysisLoading(false);
+    }
+  };
+
+  const applyImageAnalysis = () => {
+    if (!imageAnalysis) return;
+    const usablePlayers = imageAnalysis.players.filter((player) => player.role === "starter" || player.role === "substitute");
+    if (!usablePlayers.length) {
+      setMessage(fr ? "Les rôles ne sont pas assez clairs pour transférer les joueurs. Saisis-les manuellement après vérification." : "Player roles are unclear, so transfer is unavailable. Enter them manually after verification.");
+      return;
+    }
+    const grouped = {
+      home: usablePlayers.filter((player) => player.teamSide === "home" || (player.teamSide === "unknown" && assistantSide === "home")),
+      away: usablePlayers.filter((player) => player.teamSide === "away" || (player.teamSide === "unknown" && assistantSide === "away"))
+    };
+    setDrafts((current) => {
+      const next = { ...current };
+      for (const side of ["home", "away"] as const) {
+        if (!grouped[side].length) continue;
+        next[side] = {
+          formation: imageAnalysis.formation || current[side].formation,
+          players: grouped[side].map((player) => ({
+            name: player.name,
+            shirtNumber: player.shirtNumber == null ? "" : String(player.shirtNumber),
+            position: positionOptions.some(([value]) => value === player.position) ? player.position : "",
+            role: player.role === "substitute" ? "substitute" : "starter"
+          }))
+        };
+      }
+      return next;
+    });
+    setMessage(fr ? "Les joueurs lisibles ont été transférés. Vérifie les équipes, rôles, numéros et postes avant d'enregistrer." : "Readable players were transferred. Verify teams, roles, numbers and positions before saving.");
   };
 
   const analyzeSource = () => {
@@ -797,6 +882,17 @@ function AdminManualFixtureLineupEditor({ fixture, language }: { fixture: FutPul
       <label>{fr ? "Lien public de la source (facultatif)" : "Public source link (optional)"}<input type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://…" /></label>
       <label>{fr ? "Texte de la publication ou de la composition" : "Post or lineup text"}<textarea rows={5} value={sourceText} onChange={(event) => setSourceText(event.target.value)} placeholder={fr ? "Colle ici le texte trouvé…" : "Paste the source text here…"} /></label>
       <button type="button" className="account-secondary" onClick={analyzeSource}>{fr ? "Analyser le texte" : "Analyze text"}</button>
+      <label>{fr ? "Capture de la composition Facebook (JPG, PNG ou WebP, 1,5 Mo max.)" : "Facebook lineup image (JPG, PNG or WebP, max 1.5 MB)"}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => loadSourceImage(event.target.files?.[0])} /></label>
+      {sourceImageName && <small>{fr ? "Image sélectionnée :" : "Selected image:"} {sourceImageName}</small>}
+      <button type="button" className="account-secondary" onClick={() => void analyzeSourceImage()} disabled={!sourceImageData || imageAnalysisLoading}>{imageAnalysisLoading ? (fr ? "Analyse de l'image…" : "Analyzing image…") : (fr ? "Analyser l'image avec FutPulse AI" : "Analyze image with FutPulse AI")}</button>
+      {imageAnalysis && <div className="lineup-assistant-result">
+        <div className="lineup-assistant-result-head"><strong>{fr ? "Lecture de l'image" : "Image analysis"}</strong><span>{imageAnalysis.players.length} {fr ? "joueur(s)" : "player(s)"}</span></div>
+        {imageAnalysis.summary && <p>{imageAnalysis.summary}</p>}
+        {imageAnalysis.formation && <p>{fr ? "Formation :" : "Formation:"} <strong>{imageAnalysis.formation}</strong></p>}
+        {imageAnalysis.players.length > 0 ? <ul>{imageAnalysis.players.map((player, index) => <li key={player.name + index}><strong>{player.name}</strong><small>{player.shirtNumber ? "#" + player.shirtNumber : "—"} · {player.position || (fr ? "Poste à vérifier" : "Position to verify")} · {player.teamSide === "home" ? fixture.homeTeamName : player.teamSide === "away" ? fixture.awayTeamName : (fr ? "Équipe à confirmer" : "Team to confirm")} · {player.role === "starter" ? (fr ? "Titulaire" : "Starter") : player.role === "substitute" ? (fr ? "Remplaçant" : "Substitute") : (fr ? "Rôle à confirmer" : "Role to confirm")}</small><p>{player.evidence}</p><small>{fr ? "Confiance :" : "Confidence:"} {player.confidence}</small></li>)}</ul> : <p className="lineup-assistant-note">{fr ? "Aucun nom suffisamment lisible n'a été détecté." : "No sufficiently readable names were detected."}</p>}
+        {imageAnalysis.warnings.map((warning, index) => <p className="lineup-assistant-note" key={index}>{warning}</p>)}
+        <button type="button" className="account-secondary" disabled={!imageAnalysis.players.some((player) => player.role === "starter" || player.role === "substitute")} onClick={applyImageAnalysis}>{fr ? "Transférer les joueurs vers le brouillon" : "Transfer players to draft"}</button>
+      </div>}
       {assistantResult && <div className="lineup-assistant-result">
         <div className="lineup-assistant-result-head"><strong>{fr ? "Proposition détectée" : "Detected suggestions"}</strong><span>{assistantResult.players.length} {fr ? "joueur(s)" : "player(s)"}</span></div>
         {assistantResult.formation && <p>{fr ? "Formation détectée :" : "Detected formation:"} <strong>{assistantResult.formation}</strong></p>}
