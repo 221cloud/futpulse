@@ -349,6 +349,16 @@ export async function searchAdminLineupSources(input: {
   return request<{ results: FutPulseLineupResearchResult[]; rejectedSamples?: FutPulseLineupResearchResult[]; searchedAt: string; provider: string; note: string; analysis: FutPulseLineupResearchAnalysis | null; diagnostics?: FutPulseLineupResearchDiagnostics; imageDiagnostics?: { candidates: number; analyzed: number; visionModel: string } }>("admin/lineup-research", input);
 }
 
+
+export async function analyzeAdminLineupImage(input: {
+  homeTeam: string;
+  awayTeam: string;
+  matchDate: string;
+  imageDataUrl: string;
+}): Promise<{ analysis: FutPulseLineupResearchAnalysis; imageDiagnostics: { analyzed: boolean; model: string } }> {
+  return request<{ analysis: FutPulseLineupResearchAnalysis; imageDiagnostics: { analyzed: boolean; model: string } }>("admin/lineup-image-analysis", input);
+}
+
 export async function saveAdminManualFixtureLineup(input: {
   fixtureId: string;
   teamSide: "home" | "away";
